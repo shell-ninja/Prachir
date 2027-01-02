@@ -185,7 +185,7 @@ object FocusNotificationManager {
         val pendingIntent = createContentIntent(context)
 
         val builder = NotificationCompat.Builder(context, CHANNEL_FOCUS_ALERTS)
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setSmallIcon(R.drawable.ic_shield_cyber)
             .setContentTitle("Focus Mode Started")
             .setContentText("Session active for $formattedDuration (Ends at $formattedEndTime)")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -205,7 +205,7 @@ object FocusNotificationManager {
         val pendingIntent = createContentIntent(context)
 
         val builder = NotificationCompat.Builder(context, CHANNEL_FOCUS_TIMER)
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setSmallIcon(R.drawable.ic_shield_cyber)
             .setContentTitle("$sessionLabel Active")
             .setContentText("Focus mode will be off at $formattedEndTime")
             .setOngoing(true)
@@ -226,7 +226,7 @@ object FocusNotificationManager {
         val pendingIntent = createContentIntent(context)
 
         val builder = NotificationCompat.Builder(context, CHANNEL_FOCUS_ALERTS)
-            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setSmallIcon(R.drawable.ic_shield_cyber)
             .setContentTitle("Focus Mode Completed")
             .setContentText("Your $formattedDuration focus session has finished. Normal mode restored.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)

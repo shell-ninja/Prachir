@@ -109,6 +109,11 @@ object RuleSnapshotHolder {
         return updated
     }
 
+    fun getFastInMemorySnapshot(context: Context): CompiledRuleSnapshot {
+        val current = snapshot
+        return if (current.syncedAtMs != 0L) current else syncFromStore(context)
+    }
+
     fun getFreshSnapshot(context: Context): CompiledRuleSnapshot {
         val current = snapshot
         val nowElapsed = android.os.SystemClock.elapsedRealtime()

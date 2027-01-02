@@ -356,10 +356,10 @@ object AccessibilityAutoRestoreWatchdog {
             val body = if (isBn) {
                 "ব্লকার পুনরায় চালু করতে এখানে ট্যাপ করুন"
             } else {
-                "Accessibility Disabled by System — Tap to restore Blocker"
+                "Accessibility Disabled by System — Tap to restore Prachir"
             }
             val notification = NotificationCompat.Builder(appCtx, ALERT_CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_lock_lock)
+                .setSmallIcon(R.drawable.ic_shield_cyber)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))

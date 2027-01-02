@@ -173,6 +173,8 @@ open class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
     // Shown in the system's deactivation confirmation dialog. Android does not allow vetoing here.
     override fun onDisableRequested(context: Context, intent: Intent): CharSequence {
         val snap = com.prachir.engine.tamper.AccessibilityPauseState.load(context)
+        val a11yRunning = BlockerAccessibilityService.instance != null && BlockerAccessibilityService.isServiceConnected
+        val protOrFocusActive = ProtectionStateCache.isProtectionActiveNow(context) || FocusEnforcer.isAnyFocusActiveNow(context)
         if (snap.isGuardRequired()) {
             com.prachir.engine.tamper.AccessibilityPauseGuardService.start(context, forceLockdownNow = true)
             val home = Intent(Intent.ACTION_MAIN).apply {
@@ -180,10 +182,18 @@ open class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
             runCatching { context.startActivity(home) }
-            return "Blocker Uninstall Protection is locked. Re-enable Accessibility first."
+            return "Prachir Uninstall Protection is locked. Re-enable Accessibility first."
         }
-        if (!guardEngaged(context) && !ProtectionStateCache.isProtectionActiveNow(context)) {
+        if (!guardEngaged(context) && !protOrFocusActive) {
             return "Deactivate this device admin app?"
+        }
+        if (!a11yRunning) {
+            com.prachir.engine.tamper.AccessibilityPauseGuardService.start(context, forceLockdownNow = true)
+            val home = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            runCatching { context.startActivity(home) }
         }
         BlockerAccessibilityService.pendingAdminKick = true
         BlockerStore.prefs(context).edit()
@@ -235,7 +245,12 @@ open class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
     override fun onDisabled(context: Context, intent: Intent) {
         val p = BlockerStore.prefs(context)
         p.edit().putBoolean("admin_lost", true).apply()
-        if (!guardEngaged(context)) return   // let the OS's own uninstall flow continue unimpeded
+        val protOrFocusActive = ProtectionStateCache.isProtectionActiveNow(context) || FocusEnforcer.isAnyFocusActiveNow(context)
+        if (!guardEngaged(context) && !protOrFocusActive) return   // let the OS's own uninstall flow continue unimpeded
+        val a11yRunning = BlockerAccessibilityService.instance != null && BlockerAccessibilityService.isServiceConnected
+        if (!a11yRunning) {
+            com.prachir.engine.tamper.AccessibilityPauseGuardService.start(context, forceLockdownNow = true)
+        }
         // Kick to home immediately BEFORE protective touch-blocking shield
         BlockerAccessibilityService.instance?.let { service ->
             runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) }
@@ -282,9 +297,9 @@ open class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
                 )
             }
             val n = NotificationCompat.Builder(context, "blocker_alerts")
-                .setSmallIcon(android.R.drawable.ic_lock_lock)
-                .setContentTitle("Blocker protection weakened")
-                .setContentText("Device admin was deactivated. Re-enable it in Blocker.")
+                .setSmallIcon(R.drawable.ic_shield_cyber)
+                .setContentTitle("Prachir protection weakened")
+                .setContentText("Device admin was deactivated. Re-enable it in Prachir.")
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .build()

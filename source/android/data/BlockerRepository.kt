@@ -2091,6 +2091,12 @@ class BlockerRepository(private val context: Context) {
             "exactAlarm" -> com.prachir.PermissionFlowTracker.beginFeatureGrant(com.prachir.AllowedGrantType.EXACT_ALARM)
             "location" -> com.prachir.PermissionFlowTracker.beginFeatureGrant(com.prachir.AllowedGrantType.LOCATION)
             "deviceAdmin" -> com.prachir.PermissionFlowTracker.beginFeatureGrant(com.prachir.AllowedGrantType.DEVICE_ADMIN)
+            "accessibility" -> {
+                com.prachir.PermissionFlowTracker.lastAccessibilityPermissionRequestMs = android.os.SystemClock.elapsedRealtime()
+                com.prachir.PermissionFlowTracker.isLaunchingPermissionIntent = true
+                MainActivity.isLaunchingExternal = true
+                com.prachir.engine.tamper.AccessibilityPauseState.beginReEnableSettingsWindow()
+            }
             else -> {
                 com.prachir.PermissionFlowTracker.isLaunchingPermissionIntent = true
                 MainActivity.isLaunchingExternal = true

@@ -23,6 +23,11 @@ class FalsePositiveTamperAndSetupGateTest {
         assertTrue(ScopedTamperGuard.isExplicitSystemTamperHost("com.google.android.packageinstaller", null))
         assertTrue(ScopedTamperGuard.isExplicitSystemTamperHost("com.vivo.permissionmanager", null))
         assertTrue(ScopedTamperGuard.isExplicitSystemTamperHost("com.iqoo.secure", null))
+        assertTrue(ScopedTamperGuard.isVerifiedInstallerPackage("com.vivo.packageinstaller"))
+        assertTrue(ScopedTamperGuard.isVerifiedInstallerPackage("com.oplus.appdetail"))
+        assertTrue(ScopedTamperGuard.isVerifiedInstallerPackage("com.coloros.appdetail"))
+        assertTrue(ScopedTamperGuard.isVerifiedInstallerPackage("com.huawei.packageinstaller"))
+        assertTrue(ScopedTamperGuard.isVerifiedInstallerPackage("com.transsion.packageinstaller"))
 
         // Deleting blocker.apk must never trigger Rule B uninstall
         assertTrue(ScopedTamperGuard.hasApkFileReference("delete blocker-release-1.0.7.2.apk?"))
@@ -78,5 +83,39 @@ class FalsePositiveTamperAndSetupGateTest {
                 elapsedSinceConnectMs = 20_000L
             )
         )
+    }
+
+    @Test
+    fun oemBatteryAndAutoStartPermissionFlows_allowedAcrossOemsButTamperBlocked() {
+        for (host in listOf(
+            "com.samsung.android.lool",
+            "com.coloros.safecenter",
+            "com.oplus.safecenter",
+            "com.iqoo.secure",
+            "com.vivo.permissionmanager",
+            "com.huawei.systemmanager",
+            "com.transsion.phonemaster"
+        )) {
+            assertTrue(
+                "Expected $host to be allowed during BATTERY_UNRESTRICTED grant flow",
+                PermissionFlowTracker.isAllowedGrantScreenPure(
+                    pkg = host,
+                    cls = "com.example.BgStartUpManagerActivity",
+                    textSnapshot = "Allow Prachir background autostart",
+                    grantType = AllowedGrantType.BATTERY_UNRESTRICTED,
+                    grantWindowActive = true
+                )
+            )
+            // Hard tamper keywords must STILL be rejected even during an active grant window
+            assertFalse(
+                PermissionFlowTracker.isAllowedGrantScreenPure(
+                    pkg = host,
+                    cls = "com.android.settings.InstalledAppDetails",
+                    textSnapshot = "Uninstall Force stop Prachir",
+                    grantType = AllowedGrantType.BATTERY_UNRESTRICTED,
+                    grantWindowActive = true
+                )
+            )
+        }
     }
 }

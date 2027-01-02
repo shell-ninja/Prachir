@@ -4,7 +4,7 @@
 
 # Prachir `1.0.8.0`
 
-> **Current Version:** `1.0.8.0` | **Platform:** Android 8.0+ (API 26+) | **Architecture:** Pure Kotlin + Jetpack Compose + C++ JNI | **License:** Open Source
+> **Current Version:** `1.0.8.0` | **Platform:** Android 7.0+ (API 24+) | **Architecture:** Pure Kotlin + Jetpack Compose + C++ JNI | **License:** Open Source
 
 A privacy-focused, zero-telemetry Android distraction and content blocker built with Pure Kotlin, Jetpack Compose, a native C++ matching engine, and Android Accessibility Services.
 
@@ -17,21 +17,23 @@ A privacy-focused, zero-telemetry Android distraction and content blocker built 
 
 > [!WARNING]
 > **Open-Source Transparency, Play Protect & Security Scanners**  
-> Blocker is **100% open source** (`source/android/`) and operates strictly **on-device with zero telemetry, zero remote servers, and zero data collection**. Because the app declares Android `AccessibilityService` and `DeviceAdminReceiver` capabilities strictly to block adult content, reels, and self-tampering offline, Play Protect or heuristic AV engines (such as VirusTotal heuristic scanners) may display generic PUA/accessibility warnings on sideloaded builds. You can audit every line of Kotlin, C++, and Gradle configuration in this repository or compile APKs directly from source.  
-> - **If Play Protect prompts during install:** Tap **"More details"** -> **"Install anyway"** (or temporarily toggle off **"Scan apps with Play Protect"** in Google Play Store -> Profile -> Play Protect -> Settings, install Blocker, and re-enable it afterward).
+> Prachir is **100% open source** (`source/android/`) and operates strictly **on-device with zero telemetry, zero remote servers, and zero data collection**. Because the app declares Android `AccessibilityService` and `DeviceAdminReceiver` capabilities strictly to block adult content, reels, and self-tampering offline, Play Protect or heuristic AV engines (such as VirusTotal heuristic scanners) may display generic PUA/accessibility warnings on sideloaded builds. You can audit every line of Kotlin, C++, and Gradle configuration in this repository or compile APKs directly from source.  
+> - **If Play Protect prompts during install:** Tap **"More details"** -> **"Install anyway"** (or temporarily toggle off **"Scan apps with Play Protect"** in Google Play Store -> Profile -> Play Protect -> Settings, install Prachir, and re-enable it afterward).
 
 ---
 
-Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetry, and no account required. It blocks distracting websites, full-screen short-form video players (YouTube Shorts, Instagram Reels, Facebook Reels), and adult domains across browsers and apps.
+Prachir runs entirely on-device: no remote DNS, no tracking servers, no telemetry, and no account required. It blocks distracting websites, full-screen short-form video players (YouTube Shorts, Instagram Reels, Facebook Reels), and adult domains across browsers and apps.
+
+> [!TIP]
+> **Desktop Companion (Cross-Platform):** Need Prachir on your computer too? Check out **[Prachir PC (`shell-ninja/prachir-pc`)](https://github.com/shell-ninja/prachir-pc)** for **Linux & Windows**.
 
 ---
 
-## Security & VirusTotal Analysis
+## Security, Checksum & VirusTotal Baseline
 
-- **Scanned Artifact:** `Prachir-release-1.0.8.0.apk` (`6.92 MB`, `com.blocker` v1.0.8.0, signed with dedicated release keystore)
-- **Detection Ratio:** **0 / 68** (`No security vendors flagged this file as malicious`; `74` total engines evaluated)
-- **Analysis Date:** `2026-12-31 03:25:29 UTC` — [View Full VirusTotal Report](https://www.virustotal.com/gui/file/67ba82146392e5c27c696f1a8d5bfc833bde2a641c97bc3daacdd9afd5e86a15?nocache=1)
-- **SHA-256 Checksum:** `67ba82146392e5c27c696f1a8d5bfc833bde2a641c97bc3daacdd9afd5e86a15`
+- **Current Production Artifact:** `Prachir-release-1.0.8.0.apk` (`5.36 MB`, `com.prachir` v1.0.8.0 `versionCode 1108316`, `minSdk 24` Android 7.0–15, signed with dedicated release keystore v1 + v2)
+- **Current Release SHA-256:** `2c4b80a6b3c90ea930387530df226f63cfaabba1637ad4206ffb1909610471c0`
+- **Archived VirusTotal Baseline (`2026-12-31` pre-rebrand `com.blocker` v1.0.8.0 build):** **0 / 68** (`No security vendors flagged this file as malicious`; `74` total engines evaluated; SHA-256 `67ba82146392e5c27c696f1a8d5bfc833bde2a641c97bc3daacdd9afd5e86a15`) — [View Archived VirusTotal Report](https://www.virustotal.com/gui/file/67ba82146392e5c27c696f1a8d5bfc833bde2a641c97bc3daacdd9afd5e86a15?nocache=1)
 
 | Category | Engines | Notes |
 | --- | ---: | --- |
@@ -53,10 +55,10 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
 </p>
 </details>
 
-### Verify Checksum Locally
+### Verify Production Checksum Locally
 ```bash
 sha256sum Prachir-release-1.0.8.0.apk
-# Expected: 67ba82146392e5c27c696f1a8d5bfc833bde2a641c97bc3daacdd9afd5e86a15
+# Expected: 2c4b80a6b3c90ea930387530df226f63cfaabba1637ad4206ffb1909610471c0
 ```
 
 ---
@@ -74,12 +76,12 @@ For full release notes, changelogs, and version history, see [`RELEASE_NOTES.md`
   - **Aggressive Phone Lockdown:** All apps, home launcher, settings, and navigation are blocked during study sessions, returning directly to the running study timer within milliseconds.
   - **Quick Settings & Status Bar Shield:** Automatically collapses notification shade pulls via public Android Accessibility `GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE` (API 31+), preventing unauthorized toggling of Wi-Fi, mobile data, or airplane mode.
   - **Complete Silencing & Do Not Disturb:** Automatically activates Do Not Disturb (`INTERRUPTION_FILTER_NONE`) and zeroes ringtone, media, notification, and system volume streams, cleanly restoring prior volumes upon completion.
-  - **Interactive Wi-Fi Controls:** Monitor Wi-Fi status and toggle network connectivity on demand directly within Blocker without breaking lockdown.
+  - **Interactive Wi-Fi Controls:** Monitor Wi-Fi status and toggle network connectivity on demand directly within Prachir without breaking lockdown.
   - **Display Standby Friendly:** Safely turn off the screen using the physical power button; unlocking returns straight to the active timer.
   - **Emergency Safeguard:** Dialer and emergency telecom services are explicitly whitelisted for critical safety.
 - **Anti-Tamper & Clock Manipulation Defense:**
   - **Date & Time Tamper Shield:** Dual-layer protection (instant window interception + continuous screen text scanner) prevents users from manipulating device date/time in Android Settings to prematurely expire delayed unlock timers.
-  - **System Settings Guard:** Strictly blocks access to Developer Options, Device Administrator settings, and App Info / Force Stop / Uninstall screens.
+  - **System Settings & Cross-OEM Recovery Guard:** Strictly blocks access to Developer Options, Device Administrator deactivation, App Info / Force Stop / Uninstall screens (`PackageInstaller`, OEM app stores, Security Centers) with a background Accessibility-loss fail-safe on Vivo/iQOO, Xiaomi HyperOS/MIUI, Oppo/Realme/OnePlus ColorOS, Samsung One UI, Huawei/Honor, and Transsion XOS/HiOS, plus full Android 7.0+ (`minSdk 24`) v1+v2 compatibility.
   - **Debugging Lockdown:** Automatically detects and disables USB and Wireless debugging if enabled.
 - **Hardened Content & Distraction Shields:**
   - **URL User-Info Domain Spoofing Defense:** Hardened domain extraction parser (`hostOf`) strips user credentials (`user@host`) and decodes percent-encoded characters, eliminating bypasses like `https://safe.org@blocked-domain.com`.
@@ -107,7 +109,7 @@ For full release notes, changelogs, and version history, see [`RELEASE_NOTES.md`
 ## Architecture Overview
 
 ```text
-Blocker/
+Prachir/
 ├── source/android/                    # Pure Kotlin + Jetpack Compose + C++ JNI source
 │   ├── AccessibilityService.kt        # Core accessibility interceptor & tamper defense
 │   ├── AccessibilityPenaltyController.kt # 4-stage escalation & Stage 4 focus lockout
@@ -131,7 +133,7 @@ Blocker/
 
 ## Prerequisites & Required Packages
 
-Building Blocker requires:
+Building Prachir requires:
 
 1. **Operating System:** Linux (Arch Linux recommended; Debian/Ubuntu supported with equivalent packages)
 2. **Java Development Kit:** JDK 17 (OpenJDK 17)
@@ -251,13 +253,21 @@ python3 patch_android.py project source
 
 ## Required Android Permissions
 
-Once installed on a physical device, Blocker requires the following permissions to provide full protection:
+Once installed on a physical device, Prachir requires the following permissions to provide full protection:
 1. **Accessibility Service:** Required to inspect active window activities, detect open URL bars in web browsers, scan text for blocked keywords, detect short-form video players (YouTube Shorts, Reels), and enforce Study Mode phone lockdown.
 2. **Display Over Other Apps (Overlay):** Used to display the non-intrusive blocked notification banner and reminder screen.
 3. **Usage Access (Package Usage Stats):** Required to calculate daily per-app usage time and enforce daily app limits.
 4. **Device Administrator:** Prevents immediate uninstallation while Protection Mode is active.
 5. *(Optional)* **Do Not Disturb (Notification Policy Access):** Allows Pomodoro Study Mode to automatically suppress all notifications, alerts, and ringtones during focus sessions.
-6. *(Optional)* **Write Secure Settings:** Allows Blocker to automatically and instantly turn off USB & Wireless debugging if enabled (`adb shell pm grant com.prachir android.permission.WRITE_SECURE_SETTINGS`).
+6. *(Optional)* **Write Secure Settings:** Allows Prachir to automatically and instantly turn off USB & Wireless debugging if enabled (`adb shell pm grant com.prachir android.permission.WRITE_SECURE_SETTINGS`).
+
+---
+
+## Prachir PC (Cross-Platform: Linux & Windows)
+
+Need distraction and adult-content protection on your desktop too? Check out the cross-platform desktop companion project:
+- **Repository:** [https://github.com/shell-ninja/prachir-pc](https://github.com/shell-ninja/prachir-pc)
+- **Supported Platforms:** **Linux** and **Windows**
 
 ---
 

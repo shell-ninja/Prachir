@@ -44,7 +44,16 @@ object ScopedTamperGuard {
         "com.google.android.packageinstaller",
         "com.android.packageinstaller",
         "com.samsung.android.packageinstaller",
-        "com.miui.packageinstaller"
+        "com.miui.packageinstaller",
+        "com.vivo.packageinstaller",
+        "com.oppo.packageinstaller",
+        "com.oneplus.packageinstaller",
+        "com.oplus.packageinstaller",
+        "com.oplus.appdetail",
+        "com.coloros.appdetail",
+        "com.huawei.packageinstaller",
+        "com.hihonor.packageinstaller",
+        "com.transsion.packageinstaller"
     )
 
     val IGNORED_TAMPER_PACKAGES = setOf(

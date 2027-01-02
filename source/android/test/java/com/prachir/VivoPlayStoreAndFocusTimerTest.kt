@@ -23,6 +23,23 @@ class VivoPlayStoreAndFocusTimerTest {
                 pkg = "com.android.vending"
             )
         )
+        assertTrue(
+            FocusEnforcer.shouldTriggerVivoPlayStoreSettingsLock(
+                isVivoOrIqoo = true,
+                isFocusActive = true,
+                pkg = "com.bbk.appstore"
+            )
+        )
+        assertTrue(
+            FocusEnforcer.shouldTriggerVivoPlayStoreSettingsLock(
+                isVivoOrIqoo = true,
+                isFocusActive = true,
+                pkg = "com.vivo.appstore"
+            )
+        )
+        assertTrue(SystemExemptions.isAppStorePackage("com.vivo.appstore"))
+        assertTrue(SystemExemptions.isAppStorePackage("com.xiaomi.market"))
+        assertTrue(SystemExemptions.isAppStorePackage("com.transsion.appmarket"))
         // Must NOT trigger when Focus Mode is OFF
         assertFalse(
             FocusEnforcer.shouldTriggerVivoPlayStoreSettingsLock(

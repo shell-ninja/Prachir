@@ -243,7 +243,6 @@ if "BlockerAccessibilityService" not in t:
         android:exported="false"
         android:directBootAware="true"
         android:stopWithTask="false"
-        android:foregroundServiceType="specialUse"
         android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
         <intent-filter>
             <action android:name="android.accessibilityservice.AccessibilityService"/>
@@ -251,9 +250,6 @@ if "BlockerAccessibilityService" not in t:
         <meta-data
             android:name="android.accessibilityservice"
             android:resource="@xml/accessibility_service_config"/>
-        <property
-            android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-            android:value="accessibility_protection_engine"/>
     </service>
 
     <receiver
@@ -336,6 +332,7 @@ t = re.sub(r'\s*<uses-permission\s+android:name="android\.permission\.EXPAND_STA
 t = re.sub(r'android:allowBackup="true"', 'android:allowBackup="false"', t)
 if 'android:allowBackup=' not in t:
     t = re.sub(r'(<application\b)', r'\1\n      android:allowBackup="false"', t, count=1)
+t = re.sub(r'\s*android:extractNativeLibs="(?:true|false)"', '', t)
 t = re.sub(
     r'(<service\s+android:name="\.ProtectionWatchdogService"[^>]*?)android:exported="true"',
     r'\1android:exported="false"',
@@ -499,7 +496,8 @@ if "AccessibilityOffUninstallGuardService" in t:
     t = re.sub(r'\s*<service\s+android:name="\.AccessibilityOffUninstallGuardService"[\s\S]*?</service>', '', t)
     write(mf, t)
 
-# Upgrade BlockerAccessibilityService declaration with foregroundServiceType, stopWithTask and property
+# Ensure BlockerAccessibilityService keeps stopWithTask="false" WITHOUT foregroundServiceType/property
+# (FGS notification lives solely on BlockerForegroundService, avoiding ID/FGS conflicts and older Vivo parse issues)
 t = read(mf)
 if 'android:name=".BlockerAccessibilityService"' in t:
     changed = False
@@ -509,18 +507,22 @@ if 'android:name=".BlockerAccessibilityService"' in t:
         new_tag = svc_tag
         if 'android:stopWithTask="false"' not in svc_tag:
             new_tag += '\n        android:stopWithTask="false"'
-        if 'android:foregroundServiceType="specialUse"' not in svc_tag:
-            new_tag += '\n        android:foregroundServiceType="specialUse"'
+        if 'android:foregroundServiceType="specialUse"' in new_tag:
+            new_tag = re.sub(r'\s*android:foregroundServiceType="specialUse"', '', new_tag)
         if new_tag != svc_tag:
             t = t[:m.start(1)] + new_tag + t[m.end(1):]
             changed = True
     m_full = re.search(r'(<service\s+android:name="\.BlockerAccessibilityService".*?)(</service>)', t, re.DOTALL)
-    if m_full and 'accessibility_protection_engine' not in m_full.group(1):
-        prop = """        <property
-            android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-            android:value="accessibility_protection_engine"/>"""
-        t = t[:m_full.start(2)] + prop + "\n    " + t[m_full.start(2):]
-        changed = True
+    if m_full and 'accessibility_protection_engine' in m_full.group(1):
+        cleaned_inner = re.sub(
+            r'\s*<property\s+[^>]*accessibility_protection_engine[^>]*/>',
+            '',
+            m_full.group(1),
+            flags=re.DOTALL,
+        )
+        if cleaned_inner != m_full.group(1):
+            t = t[:m_full.start(1)] + cleaned_inner + t[m_full.end(1):]
+            changed = True
     if changed:
         write(mf, t)
 
@@ -582,11 +584,33 @@ elif 'DEVICE_OWNER_CHANGED' not in t:
     )
 write(mf, t)
 
-# 5. app/build.gradle
+# 5. root build.gradle & app/build.gradle
+root_gr = proj / "android" / "build.gradle"
+if root_gr.exists():
+    rg_txt = re.sub(r'minSdkVersion\s*=\s*\d+', 'minSdkVersion = 24', read(root_gr), count=1)
+    write(root_gr, rg_txt)
+
 gr = proj / "android" / "app" / "build.gradle"
 g = read(gr)
 g = re.sub(r'(namespace\s+")[^"]+(")', r'\1com.prachir\2', g, count=1)
 g = re.sub(r'(applicationId\s+")[^"]+(")', r'\1com.prachir\2', g, count=1)
+g = re.sub(r'\bminSdk\s+\d+', 'minSdk 24', g, count=1)
+if 'coreLibraryDesugaringEnabled' not in g:
+    g = re.sub(r'(compileOptions\s*\{)', r'\1\n        coreLibraryDesugaringEnabled true', g, count=1)
+if 'desugar_jdk_libs' not in g:
+    g = re.sub(r'(dependencies\s*\{)', r"\1\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'", g, count=1)
+if 'useLegacyPackaging' not in g:
+    pkg_block = """
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+        resources {
+            excludes += ['META-INF/*.version', 'META-INF/AL2.0', 'META-INF/LGPL2.1']
+        }
+    }
+"""
+    g = re.sub(r'(\n\s*buildTypes\s*\{)', pkg_block + r'\1', g, count=1)
 if "core-ktx" not in g:
     g, n = re.subn(r"dependencies\s*\{", 'dependencies {\n    implementation("androidx.core:core-ktx:1.12.0")', g, count=1)
     if not n:
@@ -709,10 +733,11 @@ if "shrinkResources" not in g:
         count=1,
     )
 g = g.replace('proguard-android.txt', 'proguard-android-optimize.txt')
+g = g.replace('enableV3Signing true', 'enableV3Signing false')
 if "enableV2Signing" not in g:
     g = re.sub(
         r"(signingConfigs\s*\{\s*debug\s*\{[^\}]*)(\})",
-        r"\1    enableV1Signing true\n            enableV2Signing true\n            enableV3Signing true\n        \2",
+        r"\1    enableV1Signing true\n            enableV2Signing true\n            enableV3Signing false\n        \2",
         g,
         count=1,
         flags=re.DOTALL,
@@ -755,7 +780,7 @@ if sc_match and "keyAlias keystoreProps" not in sc_match.group(0):
             keyPassword keystoreProps.getProperty("keyPassword")
             enableV1Signing true
             enableV2Signing true
-            enableV3Signing true
+            enableV3Signing false
         }"""
     g = g[:sc_match.end(1)] + release_signing_block + g[sc_match.end(1):]
 

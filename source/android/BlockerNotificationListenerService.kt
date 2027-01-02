@@ -37,7 +37,43 @@ class BlockerNotificationListenerService : NotificationListenerService() {
             "com.sec.android.app.clockpackage",
             "com.google.android.apps.messaging",
             "com.android.mms",
-            "com.samsung.android.messaging"
+            "com.samsung.android.messaging",
+            "com.android.cellbroadcastreceiver",
+            "com.google.android.cellbroadcastreceiver",
+            "com.qualcomm.qti.telephonyservice",
+            // Vivo / iQOO
+            "com.vivo.dialer",
+            "com.vivo.contacts",
+            "com.android.bbkclock",
+            "com.vivo.alarmclock",
+            "com.vivo.mms",
+            "com.vivo.pem",
+            "com.iqoo.powersaving",
+            "com.vivo.daemonservice",
+            "com.vivo.permissionmanager",
+            "com.iqoo.secure",
+            "com.vivo.safecenter",
+            // Xiaomi / HyperOS / MIUI
+            "com.miui.securitycenter",
+            "com.miui.deskclock",
+            "com.miui.mms",
+            "com.android.contacts",
+            // Oppo / Realme / OnePlus ColorOS
+            "com.coloros.alarmclock",
+            "com.heytap.alarmclock",
+            "com.oplus.alarmclock",
+            "com.oneplus.deskclock",
+            "com.coloros.safecenter",
+            "com.oplus.safecenter",
+            // Huawei / Honor
+            "com.huawei.deskclock",
+            "com.huawei.contacts",
+            "com.huawei.systemmanager",
+            "com.hihonor.systemmanager",
+            // Transsion
+            "com.transsion.deskclock",
+            "com.transsion.alarm",
+            "com.transsion.phonemaster"
         )
 
         fun isGranted(context: Context): Boolean = runCatching {
@@ -152,7 +188,7 @@ class BlockerNotificationListenerService : NotificationListenerService() {
         }
 
         // Critical exemption 3: Essential system, telecom, dialer, clock/alarm & SMS packages
-        if (pkg in ESSENTIAL_EXEMPT_PACKAGES) return false
+        if (pkg.lowercase(java.util.Locale.ROOT) in ESSENTIAL_EXEMPT_PACKAGES) return false
 
         val snapshot = RuleSnapshotHolder.getFreshSnapshot(this)
         if (!snapshot.suppressNotificationsInFocus) return false

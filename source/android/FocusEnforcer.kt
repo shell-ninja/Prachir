@@ -33,13 +33,20 @@ object FocusEnforcer {
         return m.contains("vivo") || m.contains("iqoo") || b.contains("vivo") || b.contains("iqoo")
     }
 
+    private val VIVO_STORE_AND_PLAY_PACKAGES = setOf(
+        "com.android.vending",
+        "com.bbk.appstore",
+        "com.vivo.appstore"
+    )
+
     fun shouldTriggerVivoPlayStoreSettingsLock(
         isVivoOrIqoo: Boolean,
         isFocusActive: Boolean,
         pkg: String?
     ): Boolean {
         if (!isVivoOrIqoo || !isFocusActive) return false
-        return pkg?.trim()?.equals("com.android.vending", ignoreCase = true) == true
+        val norm = pkg?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty()
+        return norm in VIVO_STORE_AND_PLAY_PACKAGES
     }
 
     fun getDefaultLauncher(context: Context): String? {
@@ -52,6 +59,14 @@ object FocusEnforcer {
 
     fun isStrictCoreSystemExempt(context: Context, pkg: String): Boolean =
         isPackageExemptNow(context, pkg, AccessibilityPenaltyController.isStrictPenaltyFocusActive(context))
+
+    fun isAnyFocusActiveNowFast(context: Context): Boolean {
+        if (AccessibilityPenaltyController.isStrictPenaltyFocusActive(context)) return true
+        val snapshot = RuleSnapshotHolder.getFastInMemorySnapshot(context)
+        return snapshot.isManualFocusRunningNow() ||
+            snapshot.getActiveScheduleNow() != null ||
+            snapshot.getActivePrayerSlotNow() != null
+    }
 
     fun isAnyFocusActiveNow(context: Context): Boolean {
         if (AccessibilityPenaltyController.isStrictPenaltyFocusActive(context)) return true
@@ -224,17 +239,14 @@ object FocusEnforcer {
         cachedRootPkg: String?,
         scheduleVerifyKick: (blockedPkg: String) -> Unit
     ): Boolean = try {
-        if (FocusStopController.reconcileIfExpired(service)) {
-            RuleSnapshotHolder.syncFromStore(service)
-        }
         val isPenaltyFocusActive = AccessibilityPenaltyController.isStrictPenaltyFocusActive(service)
-        val snapshot = RuleSnapshotHolder.getFreshSnapshot(service)
+        val snapshot = RuleSnapshotHolder.getFastInMemorySnapshot(service)
         val nowEpochMs = System.currentTimeMillis()
         val nowDateTime = LocalDateTime.now()
 
         val isManualFocus = snapshot.isManualFocusRunningNow(nowEpochMs)
         val activeSchedule = snapshot.schedules.firstOrNull {
-            it.enabled && !FocusStopController.isScheduleSkippedNow(service, it.id) && it.isRunningAt(nowDateTime)
+            it.enabled && !snapshot.skippedScheduleIds.contains(it.id) && it.isRunningAt(nowDateTime)
         }
         val hasJumuah = snapshot.prayerSlots.any { it.id == "JUMUAH" && it.isEnabled }
         val activePrayer = snapshot.prayerSlots.firstOrNull { it.isRunningAt(nowDateTime, hasJumuah) }

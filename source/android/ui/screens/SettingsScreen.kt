@@ -94,6 +94,22 @@ private fun formatCountdown(ms: Long): String {
     return String.format("%02d:%02d:%02d", h, m, s)
 }
 
+private fun openExternalUrlWithFallback(context: Context, url: String, clipLabel: String) {
+    MainActivity.isLaunchingExternal = true
+    runCatching {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+        context.startActivity(intent)
+    }.onFailure {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        cm?.setPrimaryClip(android.content.ClipData.newPlainText(clipLabel, url))
+        android.widget.Toast.makeText(
+            context,
+            "Link copied: $url",
+            android.widget.Toast.LENGTH_SHORT
+        ).show()
+    }
+}
+
 private object ContactMeHelper {
     private const val SUPPORT_EMAIL = "shellninja.sh@gmail.com"
 
@@ -1656,7 +1672,76 @@ fun SettingsScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(18.dp))
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Prachir PC (Cross-Platform: Linux & Windows)
+        ClayCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 20.dp,
+            tone = ClayTone.DARK,
+            contentPadding = PaddingValues(18.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ClayIconTile(
+                    size = 42.dp,
+                    cornerRadius = 14.dp,
+                    accentTint = NordicColors.AccentPrimary
+                ) {
+                    Icon(
+                        imageVector = CyberIcons.Desktop,
+                        contentDescription = "Prachir for PC",
+                        tint = NordicColors.AccentPrimary,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "CROSS-PLATFORM DESKTOP",
+                        color = NordicColors.AccentPrimary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Prachir for PC",
+                        color = NordicColors.TextPrimary,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Also available for Linux and Windows desktops via github.com/shell-ninja/prachir-pc.",
+                color = NordicColors.TextSecondary,
+                fontSize = 12.5.sp,
+                lineHeight = 18.sp
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Btn(
+                label = "Open Prachir PC (Linux & Windows)",
+                icon = CyberIcons.OpenInNew,
+                onClick = {
+                    openExternalUrlWithFallback(
+                        context = context,
+                        url = "https://github.com/shell-ninja/prachir-pc",
+                        clipLabel = "Prachir PC Repository"
+                    )
+                },
+                kind = BtnKind.GHOST,
+                compact = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
 
         // Source Code Button
         Box(

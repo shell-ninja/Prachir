@@ -1106,6 +1106,7 @@ object BlockerStore {
             .commit()
         DirectBootState.updateFocusEndTimeMillis(c, endTimeMillis)
         updateIntegrityHmac(c)
+        runCatching { com.prachir.data.RuleSnapshotHolder.syncFromStore(c) }
         return endTimeMillis
     }
 
@@ -1117,6 +1118,7 @@ object BlockerStore {
             .commit()
         DirectBootState.updateFocusEndTimeMillis(c, 0L)
         updateIntegrityHmac(c)
+        runCatching { com.prachir.data.RuleSnapshotHolder.syncFromStore(c) }
     }
 
     fun isBatteryWarningDismissed(c: Context): Boolean =

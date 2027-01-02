@@ -228,8 +228,11 @@ class ReleasePolishSafeSearchSettingsAndHygieneTest {
         val buildGradle = resolveAppFile("build.gradle").readText()
         assertTrue(Regex("""\bminifyEnabled\s+true\b""").containsMatchIn(buildGradle))
         assertTrue(Regex("""\bshrinkResources\s+true\b""").containsMatchIn(buildGradle))
+        assertTrue(buildGradle.contains("minSdk 24"))
+        assertTrue(buildGradle.contains("useLegacyPackaging = true"))
+        assertTrue(buildGradle.contains("enableV1Signing true"))
         assertTrue(buildGradle.contains("enableV2Signing true"))
-        assertTrue(buildGradle.contains("enableV3Signing true"))
+        assertTrue(buildGradle.contains("enableV3Signing false"))
         assertTrue(buildGradle.contains("signingConfig signingConfigs.release"))
         assertTrue(buildGradle.contains("keystorePropsFile"))
 

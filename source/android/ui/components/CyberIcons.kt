@@ -60,4 +60,5 @@ object CyberIcons {
     val Streak: ImageVector = Icons.Rounded.LocalFireDepartment
     val Sun: ImageVector = Icons.Rounded.LightMode
     val Moon: ImageVector = Icons.Rounded.DarkMode
+    val Desktop: ImageVector = Icons.Rounded.Laptop
 }

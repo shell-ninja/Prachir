@@ -122,15 +122,31 @@ object PermissionFlowTracker {
         cls: String?,
         textSnapshot: String?,
         adminActive: Boolean = false
+    ): Boolean = isAllowedGrantScreenPure(
+        pkg = pkg,
+        cls = cls,
+        textSnapshot = textSnapshot,
+        grantType = activeGrantType,
+        grantWindowActive = isGrantWindowActive(),
+        adminActive = adminActive
+    )
+
+    internal fun isAllowedGrantScreenPure(
+        pkg: String,
+        cls: String?,
+        textSnapshot: String?,
+        grantType: AllowedGrantType?,
+        grantWindowActive: Boolean = true,
+        adminActive: Boolean = false
     ): Boolean {
-        if (!isGrantWindowActive()) return false
+        if (!grantWindowActive) return false
         val p = pkg.lowercase()
         val c = cls.orEmpty().lowercase()
         val t = textSnapshot.orEmpty().lowercase()
 
         // Hard block on sensitive system/tamper surfaces — regardless of activeGrantType
         if (p.contains("packageinstaller") || p.contains("uninstall")) return false
-        if ((c.contains("deviceadmin") && (activeGrantType != AllowedGrantType.DEVICE_ADMIN || adminActive)) ||
+        if ((c.contains("deviceadmin") && (grantType != AllowedGrantType.DEVICE_ADMIN || adminActive)) ||
             c.contains("uninstaller") || c.contains("development") ||
             c.contains("developeroptions") || c.contains("wirelessdebug") || c.contains("adb") ||
             c.contains("datetime") || c.contains("dateandtime") || c.contains("timezone") ||
@@ -141,16 +157,26 @@ object PermissionFlowTracker {
             t.contains("usb debugging") || t.contains("wireless debugging") ||
             t.contains("date & time") || t.contains("date and time") ||
             t.contains("set time automatically") || t.contains("automatic date") ||
-            t.contains("use blocker") || t.contains("stop blocker") ||
-            t.contains("turn off blocker") || t.contains("turning off blocker") ||
+            t.contains("use prachir") || t.contains("stop prachir") ||
+            t.contains("turn off prachir") || t.contains("turning off prachir") ||
             t.contains("app info")
         ) return false
 
         val isGrantHostPkg = p.contains("settings") || p.contains("permissioncontroller") ||
-            p.contains("securitycenter") || p.contains("power") || p.contains("battery") || p == "android"
+            p.contains("securitycenter") || p.contains("power") || p.contains("battery") ||
+            p == "android" ||
+            p == "com.samsung.android.lool" || p == "com.samsung.android.sm" ||
+            p == "com.coloros.safecenter" || p == "com.oplus.safecenter" ||
+            p == "com.coloros.oppoguardelf" || p == "com.coloros.securitypermission" ||
+            p == "com.oplus.securitypermission" ||
+            p == "com.iqoo.secure" || p == "com.vivo.permissionmanager" ||
+            p == "com.vivo.safecenter" || p == "com.vivo.abe" ||
+            p == "com.huawei.systemmanager" || p == "com.hihonor.systemmanager" ||
+            p == "com.transsion.phonemaster" || p == "com.transsion.phonemanager" ||
+            p == "com.transsion.powercenter" || p == "com.transsion.batterylab"
         if (!isGrantHostPkg) return false
 
-        return when (activeGrantType) {
+        return when (grantType) {
             AllowedGrantType.OVERLAY ->
                 c.contains("overlay") || t.contains("display over other apps") || t.contains("draw over other apps") || t.contains("appear on top")
             AllowedGrantType.USAGE_ACCESS ->
@@ -160,7 +186,12 @@ object PermissionFlowTracker {
             AllowedGrantType.DND_ACCESS ->
                 c.contains("zen") || c.contains("notificationpolicy") || t.contains("do not disturb")
             AllowedGrantType.BATTERY_UNRESTRICTED ->
-                c.contains("battery") || c.contains("power") || t.contains("battery optimization") || t.contains("unrestricted")
+                c.contains("battery") || c.contains("power") || c.contains("autostart") ||
+                    c.contains("bgstartup") || c.contains("whitelist") || c.contains("startup") ||
+                    c.contains("appmanage") ||
+                    t.contains("battery") || t.contains("power") || t.contains("unrestricted") ||
+                    t.contains("auto-start") || t.contains("autostart") || t.contains("background") ||
+                    t.contains("protected apps") || t.contains("app launch")
             AllowedGrantType.EXACT_ALARM ->
                 c.contains("alarm") || t.contains("alarms & reminders")
             AllowedGrantType.LOCATION ->
@@ -474,7 +505,7 @@ class MainActivity : ComponentActivity() {
             ProtectionStateCache.isProtectionActiveNow(this)
         ) {
             enforceRecentsExclusion()
-            finishAndRemoveTask()
+            moveTaskToBack(true)
         }
     }
 
@@ -486,20 +517,12 @@ class MainActivity : ComponentActivity() {
             ProtectionStateCache.isProtectionActiveNow(this)
         ) {
             enforceRecentsExclusion()
-            finishAndRemoveTask()
         }
     }
 
     override fun onStop() {
         super.onStop()
         enforceRecentsExclusion()
-        if (!isChangingConfigurations &&
-            !BlockerStore.studyActive(this) &&
-            !isLeavingForAllowedSystemFlow() &&
-            ProtectionStateCache.isProtectionActiveNow(this)
-        ) {
-            finishAndRemoveTask()
-        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -507,12 +530,7 @@ class MainActivity : ComponentActivity() {
         if (BlockerStore.studyActive(this)) {
             return
         }
-        val isActivated = ProtectionStateCache.isProtectionActiveNow(this)
-        if (!isActivated || PermissionFlowTracker.isOnPermissionSetupScreen) {
-            moveTaskToBack(true)
-            return
-        }
         enforceRecentsExclusion()
-        finishAndRemoveTask()
+        moveTaskToBack(true)
     }
 }

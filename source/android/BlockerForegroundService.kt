@@ -384,7 +384,8 @@ class BlockerForegroundService : Service {
     }
 
     private fun inspectUsageFocusFallback(elapsedMs: Long) {
-        if (elapsedMs - lastUsageFallbackPollElapsedMs < USAGE_FOCUS_FALLBACK_POLL_MS) return
+        val pollIntervalMs = if (!BlockerAccessibilityService.isServiceConnected) 300L else USAGE_FOCUS_FALLBACK_POLL_MS
+        if (elapsedMs - lastUsageFallbackPollElapsedMs < pollIntervalMs) return
         lastUsageFallbackPollElapsedMs = elapsedMs
 
         if (!ProtectionStateCache.isProtectionActiveNow(this)) return
@@ -559,6 +560,10 @@ class BlockerForegroundService : Service {
             }
         }
 
+        if (guardUnexpectedAccessibilityLossTamperFallback(pkg, topCls, nowElapsed)) {
+            return
+        }
+
         val isStage4FocusActive = AccessibilityPenaltyController.isStrictPenaltyFocusActive(this)
         val isExemptForWatchdog = if (isStage4FocusActive) {
             OemPackageResolver.isStage4FocusExemptPackage(this, pkg)
@@ -640,13 +645,93 @@ class BlockerForegroundService : Service {
         val event = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
-            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
+            val isResumed = event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
+                @Suppress("DEPRECATION") (event.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND)
+            if (isResumed) {
                 lastPkg = event.packageName
                 lastCls = event.className
                 lastTs = event.timeStamp
             }
         }
         return Triple(lastPkg, lastCls, lastTs)
+    }
+
+    private fun guardUnexpectedAccessibilityLossTamperFallback(
+        pkg: String,
+        topCls: String?,
+        nowElapsed: Long
+    ): Boolean {
+        if (BlockerAccessibilityService.isServiceConnected) return false
+        val a11yEnabled = com.prachir.engine.tamper.AccessibilityPauseController.isAccessibilityServiceEnabled(
+            this,
+            BlockerAccessibilityService::class.java
+        )
+        if (a11yEnabled) return false
+
+        val protActive = ProtectionStateCache.isProtectionActiveNow(this) && BlockerStore.active(this)
+        val focusActive = FocusEnforcer.isAnyFocusActiveNowFast(this)
+        if (!protActive && !focusActive) return false
+        if (BlockerStore.guardOpen(this, "protection") || BlockerStore.guardOpen(this, "shield")) return false
+        if (com.prachir.engine.tamper.AccessibilityPauseState.load(this).isGuardRequired()) return false
+
+        val pkgLower = pkg.lowercase(java.util.Locale.ROOT)
+        val clsLower = topCls.orEmpty().lowercase(java.util.Locale.ROOT)
+
+        val isTamperClass = clsLower.contains("deviceadmin") ||
+            clsLower.contains("installedappdetails") ||
+            clsLower.contains("applicationdetails") ||
+            clsLower.contains("manageapplications") ||
+            clsLower.contains("spaactivity") ||
+            clsLower.contains("packageinstaller") ||
+            clsLower.contains("uninstall")
+
+        val isInstallerOrSecurity = isInstaller(pkgLower) ||
+            ScopedTamperGuard.isVerifiedInstallerPackage(pkgLower) ||
+            SystemExemptions.isAppStorePackage(pkgLower) ||
+            pkgLower == "com.iqoo.secure" ||
+            pkgLower == "com.vivo.permissionmanager" ||
+            pkgLower == "com.vivo.safecenter" ||
+            pkgLower == "com.miui.securitycenter" ||
+            pkgLower == "com.coloros.safecenter" ||
+            pkgLower == "com.oplus.safecenter" ||
+            pkgLower == "com.samsung.android.lool" ||
+            pkgLower == "com.huawei.systemmanager" ||
+            pkgLower == "com.hihonor.systemmanager" ||
+            pkgLower == "com.transsion.phonemaster" ||
+            pkgLower == "com.transsion.phonemanager"
+
+        val isSettingsTarget = ScopedTamperGuard.isVerifiedSettingsPackage(pkgLower) ||
+            OemPackageResolver.isSettingsPackage(this, pkgLower)
+
+        if (!isInstallerOrSecurity && !isTamperClass && !isSettingsTarget) return false
+
+        // Allow genuine Accessibility restore navigation unless Focus Settings-Lock is active or screen is App Info / Admin / Installer
+        if (!isInstallerOrSecurity && !isTamperClass) {
+            if (com.prachir.engine.tamper.AccessibilityPauseState.isInsideReEnableSettingsWindow()) return false
+            if (PermissionFlowTracker.isOnPermissionSetupScreen || PermissionFlowTracker.isGrantWindowActive()) return false
+            val isFocusSettingsLocked = focusActive || AccessibilityPenaltyController.isSettingsLockActive(this, nowElapsed)
+            if (!isFocusSettingsLocked) return false
+            if (clsLower.contains("accessibility")) return false
+        }
+
+        val inCooldown = TamperCurtainOverlay.isCurrentlyShowing() ||
+            (nowElapsed - TamperGuardPolicy.lastTamperHomeKickElapsedMs) < 900L
+        if (!inCooldown) {
+            TamperGuardPolicy.lastTamperHomeKickElapsedMs = nowElapsed
+            SystemExemptions.lastFocusHomeKickElapsedMs = nowElapsed
+            val isBn = BlockerStore.popupLanguage(this) == "bn"
+            TamperCurtainOverlay.showBriefly(
+                this,
+                title = if (isBn) "অ্যাক্সেসিবিলিটি সুরক্ষা বিঘ্নিত" else "Accessibility Protection Required",
+                message = if (isBn) "সেটিংস বা আনইনস্টল সুরক্ষিত রাখতে প্রাচীর অ্যাক্সেসিবিলিটি চালু রাখুন।"
+                          else "Re-enable Prachir Accessibility before opening installer or app settings."
+            ) { kickToHome() }
+            runCatching {
+                com.prachir.engine.tamper.AccessibilityPauseGuardService.start(this, forceLockdownNow = true)
+            }
+            kickToHome()
+        }
+        return true
     }
 
     private fun isInstaller(pkg: String): Boolean {
@@ -681,7 +766,7 @@ class BlockerForegroundService : Service {
             }
             val pendingIntent = if (launchIntent != null) PendingIntent.getActivity(this, 0, launchIntent, flags) else null
             val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_lock_lock)
+                .setSmallIcon(R.drawable.ic_shield_cyber)
                 .setContentTitle(title)
                 .setContentText(message)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(message))
@@ -785,6 +870,7 @@ class BlockerForegroundService : Service {
             }
             PermissionFlowTracker.isLaunchingPermissionIntent = true
             PermissionFlowTracker.lastAccessibilityPermissionRequestMs = SystemClock.elapsedRealtime()
+            com.prachir.engine.tamper.AccessibilityPauseState.beginReEnableSettingsWindow()
             val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             } else {
@@ -795,7 +881,7 @@ class BlockerForegroundService : Service {
             val title = if (isBn) "সাময়িক বিরতি সমাপ্ত" else "Temporary Pause Ended"
             val message = if (isBn) "প্রাচীর অ্যাক্সেসিবিলিটি পুনরায় চালু করতে ট্যাপ করুন" else "Tap to re-enable Prachir Accessibility"
             val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_lock_lock)
+                .setSmallIcon(R.drawable.ic_shield_cyber)
                 .setContentTitle(title)
                 .setContentText(message)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(message))
@@ -966,7 +1052,7 @@ class BlockerForegroundService : Service {
             }
             val pendingIntent = PendingIntent.getActivity(this, UPDATE_NOTIFICATION_ID, launchIntent, flags)
             val builder = NotificationCompat.Builder(this, UPDATE_CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+                .setSmallIcon(R.drawable.ic_shield_cyber)
                 .setContentTitle("Prachir Update Available ($tagName)")
                 .setContentText("Prachir $tagName is now available with new features and fixes. Tap to update.")
                 .setStyle(NotificationCompat.BigTextStyle().bigText("Prachir $tagName is now available with new features and fixes. Tap to update."))
@@ -996,11 +1082,9 @@ class BlockerForegroundService : Service {
             Notification.Builder(this)
         }
 
-        val appIconRes = applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_lock_idle_lock
-
         builder.setContentTitle("Prachir is active")
             .setContentText("Continuous distraction and adult content protection.")
-            .setSmallIcon(appIconRes)
+            .setSmallIcon(R.drawable.ic_shield_cyber)
             .setOngoing(true)
             .setAutoCancel(false)
 

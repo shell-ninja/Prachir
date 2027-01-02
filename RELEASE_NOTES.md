@@ -20,11 +20,13 @@ This document contains release notes, changelogs, and notable changes for all re
 
 ---
 
-## v1.0.8.0 (Current Release — Prachir Rebrand)
+## v1.0.8.0 (Current Production Release — Prachir Rebrand & Vivo/Cross-OEM Hardening)
 
 **Version:** 1.0.8.0  
-**Build:** `versionCode`: `1008000` debug / `1108000` release (`versionName`: `"1.0.8.0"`)  
-**Package ID:** `com.prachir` *(migrated from `com.blocker` — see the **Important Upgrade Notice** at the top before installing)*
+**Build:** `versionCode`: `1008316` debug / `1108316` release (`versionName`: `"1.0.8.0"`)  
+**Platform:** Android 7.0+ (`minSdk 24` / `targetSdk 34`)  
+**Package ID:** `com.prachir` *(migrated from `com.blocker` — see the **Important Upgrade Notice** at the top before installing)*  
+**Release APK SHA-256:** `2c4b80a6b3c90ea930387530df226f63cfaabba1637ad4206ffb1909610471c0` (`5.36 MB`)
 
 ### Release Highlights:
 - **Rebranded & Migrated Package ID to Prachir (`com.prachir`):**
@@ -46,7 +48,19 @@ This document contains release notes, changelogs, and notable changes for all re
   - Retired bare standalone `"cam"` and `"facial"` triggers (fixing false positives on *"Open Cam"*, *"Facial unlock"*, *"Facial cleanser"*, etc.) while keeping explicit adult compounds active (`"sex cam"`, `"porn cam"`, `"camgirl"`, `"cum facial"`, `"facial abuse"`, `"sendnudes"`).
   - Added `"nude"` and other ambiguous short roots to `SUBSTRING_AMBIGUOUS_TOKENS` and enforced the same guard in host slug matching so benign names/words like `"nudealy"`, `"denude"`, `"nudealy.com"`, and `"facialcare.example"` are allowed while genuine adult terms stay blocked.
   - Added clean-screen content signature caching in `scanScreen`, cached compiled safe-compound regexes, and switched app/catalog icon loading to lazy on-demand `Dispatchers.IO` decoding with LRU caching (`AppIconCache`).
+- **Vivo / iQOO `1m` Focus Timer & Accessibility Stability Fixes:**
+  - Removed the duplicate foreground service notification ID `1001` collision from `BlockerAccessibilityService` (`BlockerForegroundService` now exclusively owns FGS notification `1001`) and replaced adaptive-icon `R.mipmap.ic_launcher` / `ic_lock_lock` small icons across all background, focus, device-admin, and watchdog notifications with monochrome 24dp vector `ic_shield_cyber` — preventing OEM SystemUI crashes that forced Accessibility off on Vivo/iQOO.
+  - Replaced `finishAndRemoveTask()` in `MainActivity` background callbacks with `moveTaskToBack(true)` so leaving Prachir immediately after starting a Focus session does not trigger Vivo `com.vivo.pem` / `iManager`, ColorOS `Athena`, or MIUI task-reaper process kills.
+  - Added clean `scanChannel` and `engineScope` re-initialization on Accessibility service rebind and introduced zero-disk-I/O volatile snapshot reads (`RuleSnapshotHolder.getFastInMemorySnapshot`) for `FocusEnforcer.evaluateMainThreadFastPath`, eliminating main-thread Binder/SharedPreferences stalls during focus transitions.
+  - Added a multi-layer **Accessibility-Loss Anti-Uninstall Fallback** across `BlockerDeviceAdminReceiver` (`onDisableRequested` / `onDisabled`), `BlockerForegroundService` (`300ms` fast UsageStats + top-activity guard), and `AccessibilityPauseGuardService` to immediately lock down `PackageInstaller`, Vivo V-Appstore (`com.bbk.appstore`, `com.vivo.appstore`), Play Store, `DeviceAdminAdd`, App Info, and OEM Security Centers if Accessibility is ever disabled while Protection or Focus Mode is active (while preserving normal `Settings -> Accessibility` restoration).
+- **Older Vivo & Android 7.0–15 Installation Compatibility (`minSdk 24`, v1+v2 Signing, Legacy Packaging):**
+  - Lowered `minSdkVersion` from `26` (Android 8.0) to **`24` (Android 7.0 Nougat)** with `coreLibraryDesugaring` (`desugar_jdk_libs:2.0.4`) and added API `< 26` `TYPE_PHONE` overlay fallbacks (`TamperCurtainOverlay`, `AccessibilityPauseGuardService`).
+  - Configured APK signing to **v1 + v2** (`enableV3Signing false`), enabled legacy native `.so` packaging (`useLegacyPackaging = true` -> `extractNativeLibs="true"`), excluded `META-INF/*.version` metadata, and removed Android 14 `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` tags from `BlockerAccessibilityService` so older Vivo Funtouch OS and legacy OEM package installers install cleanly.
+- **Cross-OEM Hardening (Samsung One UI, Xiaomi HyperOS/MIUI, Oppo/Realme/OnePlus ColorOS, Huawei/Honor, Transsion XOS/HiOS):**
+  - Expanded `PermissionFlowTracker.isAllowedGrantScreen` to allow OEM Device Care / Battery / AutoStart setup hosts (`com.samsung.android.lool`, `com.samsung.android.sm`, `com.coloros.safecenter`, `com.oplus.safecenter`, `com.coloros.oppoguardelf`, `com.iqoo.secure`, `com.vivo.permissionmanager`, `com.huawei.systemmanager`, `com.transsion.phonemaster`, etc.) during battery/autostart onboarding without weakening anti-tamper guards.
+  - Expanded `ScopedTamperGuard.VERIFIED_INSTALLER_PACKAGES`, `SystemExemptions.APP_STORE_PACKAGES_LOWER`, `AccessibilityPauseGuardService`, and `BlockerNotificationListenerService.ESSENTIAL_EXEMPT_PACKAGES` across all major OEM package installers, app stores, dialers, clocks, SMS, and system security alerts.
 - **Additional Fixes Included in v1.0.8.0:**
+  - Added a **Prachir for PC (Linux & Windows)** card in **Settings** linking directly to [`github.com/shell-ninja/prachir-pc`](https://github.com/shell-ninja/prachir-pc) (with clipboard fallback).
   - Scoped anti-tamper protections strictly to `com.prachir` so the legacy `Blocker` app and other unrelated apps can be inspected and uninstalled cleanly.
   - Synced the blocked popup card (`BlockedFullPageOverlay`) directly with Prachir's in-app Light / Dark Luna Clay theme preference.
   - Added a strict Facebook Story Composer & Music Picker exemption (`FacebookReelsDetector`) so previewing music while creating a Story no longer triggers Reels blocking.

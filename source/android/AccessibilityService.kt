@@ -64,7 +64,7 @@ import kotlinx.coroutines.launch
 
 class BlockerAccessibilityService : AccessibilityService() {
 
-    private val engineScope = CoroutineScope(
+    private fun newEngineScope(): CoroutineScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> }
     )
 
@@ -76,10 +76,16 @@ class BlockerAccessibilityService : AccessibilityService() {
         val timestampMs: Long
     )
 
-    private val scanChannel = Channel<ScanRequest>(
+    private fun newScanChannel(): Channel<ScanRequest> = Channel(
         capacity = 64,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
+
+    @Volatile
+    private var engineScope = newEngineScope()
+
+    @Volatile
+    private var scanChannel = newScanChannel()
 
     companion object {
         const val TAG = "BlockerA11y"
@@ -1427,10 +1433,10 @@ class BlockerAccessibilityService : AccessibilityService() {
             if (nm.getNotificationChannel("blocker_protection_channel") == null) {
                 val channel = NotificationChannel(
                     "blocker_protection_channel",
-                    "Blocker Protection",
+                    "Prachir Protection",
                     NotificationManager.IMPORTANCE_LOW
                 ).apply {
-                    description = "Keeps Blocker running reliably in the background."
+                    description = "Keeps Prachir running reliably in the background."
                     setShowBadge(false)
                     lockscreenVisibility = android.app.Notification.VISIBILITY_SECRET
                 }
@@ -1450,8 +1456,8 @@ class BlockerAccessibilityService : AccessibilityService() {
         val pendingIntent = if (launchIntent != null) PendingIntent.getActivity(this, 0, launchIntent, flags) else null
 
         return NotificationCompat.Builder(this, "blocker_protection_channel")
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Blocker Active")
+            .setSmallIcon(R.drawable.ic_shield_cyber)
+            .setContentTitle("Prachir Active")
             .setContentText("Content protection & focus guard active")
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
@@ -1799,35 +1805,13 @@ class BlockerAccessibilityService : AccessibilityService() {
         try {
             super.onStartCommand(intent, flags, startId)
         } catch (_: Throwable) {}
-        runCatching {
-            val notif = buildQuietOngoingNotification()
-            if (Build.VERSION.SDK_INT >= 34) {
-                startForeground(
-                    1001,
-                    notif,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                )
-            } else {
-                startForeground(1001, notif)
-            }
-        }
+        // Dedicated foreground service owns notification ID 1001 cleanly without colliding across services
+        runCatching { BlockerForegroundService.start(this) }
         return android.app.Service.START_STICKY
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        runCatching {
-            val notif = buildQuietOngoingNotification()
-            if (Build.VERSION.SDK_INT >= 34) {
-                startForeground(
-                    1001,
-                    notif,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                )
-            } else {
-                startForeground(1001, notif)
-            }
-        }
         runCatching { BlockerForegroundService.start(this) }
     }
 
@@ -1893,8 +1877,15 @@ class BlockerAccessibilityService : AccessibilityService() {
                 serviceInfo = info
             }
 
-            engineScope.launch {
-                for (req in scanChannel) {
+            runCatching { scanChannel.close() }
+            runCatching { engineScope.cancel() }
+            val freshScope = newEngineScope()
+            val freshChannel = newScanChannel()
+            engineScope = freshScope
+            scanChannel = freshChannel
+
+            freshScope.launch {
+                for (req in freshChannel) {
                     runCatching {
                         processScanRequest(req)
                     }
@@ -1938,18 +1929,6 @@ class BlockerAccessibilityService : AccessibilityService() {
             DirectBootState.syncFromCredentialProtected(this)
 
             main.post {
-                runCatching {
-                    val notif = buildQuietOngoingNotification()
-                    if (Build.VERSION.SDK_INT >= 34) {
-                        startForeground(
-                            1001,
-                            notif,
-                            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                        )
-                    } else {
-                        startForeground(1001, notif)
-                    }
-                }
                 runCatching {
                     val originalHandler = Thread.getDefaultUncaughtExceptionHandler()
                     Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
