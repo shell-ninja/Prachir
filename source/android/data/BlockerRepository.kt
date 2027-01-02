@@ -120,7 +120,11 @@ data class AppItem(
     val isSystem: Boolean,
     val todayUsageMs: Long,
     val limitMinutes: Int,
-    val icon: Drawable? = null
+    val icon: Drawable? = null,
+    val isInstalled: Boolean = true,
+    val isGame: Boolean = false,
+    val isShortForm: Boolean = false,
+    val iconResId: Int = 0
 )
 
 data class DistractionShieldState(
@@ -272,6 +276,7 @@ class BlockerRepository(private val context: Context) {
         BlockerStore.autoClampStuckTimers(appContext)
         BlockerStore.seedDefaultApps(appContext)
         BlockerStore.seedDefaultKeywordsMigration(appContext)
+        registerPackageChangeObserver()
         refreshAll()
         checkForUpdates(false)
 
@@ -653,6 +658,31 @@ class BlockerRepository(private val context: Context) {
         toggleProtection(true)
     }
 
+    private fun registerPackageChangeObserver() {
+        runCatching {
+            val filter = android.content.IntentFilter().apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addAction(Intent.ACTION_PACKAGE_REMOVED)
+                addAction(Intent.ACTION_PACKAGE_REPLACED)
+                addDataScheme("package")
+            }
+            val receiver = object : android.content.BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    val changedPkg = intent?.data?.schemeSpecificPart?.trim()
+                    if (!changedPkg.isNullOrEmpty()) {
+                        com.prachir.ui.components.AppIconCache.invalidate(changedPkg)
+                    }
+                    refreshInstalledApps(force = true)
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                appContext.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                appContext.registerReceiver(receiver, filter)
+            }
+        }
+    }
+
     fun refreshInstalledApps(force: Boolean = false) {
         if (!force && _installedApps.value.isNotEmpty()) return
         scope.launch {
@@ -665,23 +695,29 @@ class BlockerRepository(private val context: Context) {
 
                 val installed = pm.getInstalledApplications(PackageManager.GET_META_DATA)
                 val result = mutableListOf<AppItem>()
+                val seenPackagesLower = HashSet<String>(installed.size * 2 + 64)
 
                 for (ai in installed) {
                     val pName = ai.packageName
                     if (pName == appContext.packageName) continue
+                    seenPackagesLower.add(pName.lowercase())
 
                     val isSys = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0
-                    // Filter system apps that have no launch intent unless already blocked
                     val launchIntent = pm.getLaunchIntentForPackage(pName)
                     if (isSys && launchIntent == null && !blocked.contains(pName)) {
                         continue
                     }
 
+                    val catEntry = PopularAppCatalog.findByPackage(pName)
+                    val isGame = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                        ai.category == ApplicationInfo.CATEGORY_GAME) ||
+                        catEntry?.category == CatalogCategory.GAME
+                    val isShortForm = catEntry?.category == CatalogCategory.SHORT_VIDEO
                     val label = runCatching { pm.getApplicationLabel(ai).toString() }.getOrDefault(pName)
                     val isBlk = blocked.contains(pName)
-                    val icon = runCatching { pm.getApplicationIcon(ai) }.getOrNull()
                     val usage = usageMap[pName] ?: 0L
                     val limit = limits[pName] ?: 0
+                    val fallbackIconRes = catEntry?.let { PopularAppCatalog.iconResIdForSlug(it.iconSlug) } ?: 0
 
                     result.add(
                         AppItem(
@@ -691,7 +727,56 @@ class BlockerRepository(private val context: Context) {
                             isSystem = isSys,
                             todayUsageMs = usage,
                             limitMinutes = limit,
-                            icon = icon
+                            icon = null,
+                            isInstalled = true,
+                            isGame = isGame,
+                            isShortForm = isShortForm,
+                            iconResId = fallbackIconRes
+                        )
+                    )
+                }
+
+                // Append popular pre-blockable games & short-form / Reels apps not currently installed
+                for (entry in PopularAppCatalog.ENTRIES) {
+                    val lowerPkg = entry.packageName.lowercase()
+                    if (lowerPkg in seenPackagesLower) continue
+                    seenPackagesLower.add(lowerPkg)
+                    val pName = entry.packageName
+                    result.add(
+                        AppItem(
+                            packageName = pName,
+                            label = entry.label,
+                            isBlocked = blocked.contains(pName),
+                            isSystem = false,
+                            todayUsageMs = 0L,
+                            limitMinutes = limits[pName] ?: 0,
+                            icon = null,
+                            isInstalled = false,
+                            isGame = entry.category == CatalogCategory.GAME,
+                            isShortForm = entry.category == CatalogCategory.SHORT_VIDEO,
+                            iconResId = PopularAppCatalog.iconResIdForSlug(entry.iconSlug)
+                        )
+                    )
+                }
+
+                // Ensure any manually/backup-restored blocked package IDs remain visible while uninstalled
+                for (blockedPkg in blocked) {
+                    val lowerPkg = blockedPkg.lowercase()
+                    if (lowerPkg in seenPackagesLower) continue
+                    seenPackagesLower.add(lowerPkg)
+                    result.add(
+                        AppItem(
+                            packageName = blockedPkg,
+                            label = PopularAppCatalog.findLabel(blockedPkg) ?: blockedPkg,
+                            isBlocked = true,
+                            isSystem = false,
+                            todayUsageMs = 0L,
+                            limitMinutes = limits[blockedPkg] ?: 0,
+                            icon = null,
+                            isInstalled = false,
+                            isGame = PopularAppCatalog.isGamePackage(blockedPkg),
+                            isShortForm = PopularAppCatalog.isShortFormPackage(blockedPkg),
+                            iconResId = PopularAppCatalog.iconResIdForPackage(blockedPkg)
                         )
                     )
                 }
@@ -699,6 +784,7 @@ class BlockerRepository(private val context: Context) {
                 result.sortedWith(
                     compareByDescending<AppItem> { it.isBlocked }
                         .thenByDescending { it.todayUsageMs }
+                        .thenByDescending { it.isInstalled }
                         .thenBy { it.label.lowercase() }
                 )
             }

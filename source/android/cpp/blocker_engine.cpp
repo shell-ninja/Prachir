@@ -573,7 +573,9 @@ uint64_t engine_evaluate_screen(const uint8_t* buffer, size_t buffer_len) {
 
                 if ((!self_lbl.empty() && (contains_ci(t, self_lbl) || contains_ci(c, self_lbl))) ||
                     (!self_pkg.empty() && (contains_ci(t, self_pkg) || contains_ci(c, self_pkg))) ||
-                    contains_ci(t, "blocker") || contains_ci(c, "blocker")) {
+                    contains_ci(t, "prachir") || contains_ci(c, "prachir") ||
+                    contains_ci(t, "com.prachir") || contains_ci(c, "com.prachir") ||
+                    contains_ci(t, "প্রাচীর") || contains_ci(c, "প্রাচীর")) {
                     targets_self = true;
                 }
 
@@ -593,13 +595,26 @@ uint64_t engine_evaluate_screen(const uint8_t* buffer, size_t buffer_len) {
             return pack_verdict(ACTION_ALLOW, REASON_NONE, 0xFFFF, 0, 0);
         }
 
-        // C. Settings / SpaActivity / OEM Security Centers
-        const bool is_settings =
-            contains_ci(pkg, "settings") || contains_ci(pkg, "securitycenter") ||
-            contains_ci(pkg, "safecenter") || contains_ci(pkg, "permissioncontroller") ||
-            contains_ci(pkg, "permissionmanager") || contains_ci(pkg, "phonemaster") ||
-            contains_ci(pkg, "phonemanager") || contains_ci(pkg, "storagemanager") ||
-            contains_ci(pkg, "freezer") || contains_ci(pkg, "lool");
+        // C. Verified System Settings / SpaActivity / OEM Security Centers
+        // Avoid generic substring matches ("settings", "permissioncontroller", "freezer", "lool")
+        // that can misclassify games or media players.
+        const bool is_oem_ns =
+            pkg.rfind("com.android.", 0) == 0 || pkg.rfind("com.google.android.", 0) == 0 ||
+            pkg.rfind("com.samsung.", 0) == 0 || pkg.rfind("com.sec.", 0) == 0 ||
+            pkg.rfind("com.miui.", 0) == 0 || pkg.rfind("com.xiaomi.", 0) == 0 ||
+            pkg.rfind("com.coloros.", 0) == 0 || pkg.rfind("com.oplus.", 0) == 0 ||
+            pkg.rfind("com.oppo.", 0) == 0 || pkg.rfind("com.realme.", 0) == 0 ||
+            pkg.rfind("com.oneplus.", 0) == 0 || pkg.rfind("com.vivo.", 0) == 0 ||
+            pkg.rfind("com.iqoo.", 0) == 0 || pkg.rfind("com.huawei.", 0) == 0 ||
+            pkg.rfind("com.hihonor.", 0) == 0 || pkg.rfind("com.transsion.", 0) == 0 ||
+            pkg.rfind("com.tecno.", 0) == 0 || pkg.rfind("com.infinix.", 0) == 0 ||
+            pkg.rfind("com.itel.", 0) == 0 || pkg.rfind("com.scorpio.", 0) == 0;
+        const bool is_settings = is_oem_ns && (
+            pkg.ends_with(".settings") || contains_ci(pkg, ".settings.") ||
+            contains_ci(pkg, "securitycenter") || contains_ci(pkg, "safecenter") ||
+            contains_ci(pkg, "phonemaster") || contains_ci(pkg, "phonemanager") ||
+            contains_ci(pkg, "ossettingsext") || contains_ci(pkg, "securitycom") ||
+            contains_ci(pkg, "permissionmanager"));
 
         if (is_settings) {
             // NOTE: Developer Options / Wireless Debugging & Date & Time tamper enforcement
@@ -721,12 +736,9 @@ uint64_t engine_evaluate_screen(const uint8_t* buffer, size_t buffer_len) {
                 std::string_view c = nodes[i].cd;
                 if ((!self_lbl.empty() && (contains_ci(t, self_lbl) || contains_ci(c, self_lbl))) ||
                     (!self_pkg.empty() && (contains_ci(t, self_pkg) || contains_ci(c, self_pkg))) ||
-                    contains_ci(t, "blocker") || contains_ci(c, "blocker") ||
                     contains_ci(t, "prachir") || contains_ci(c, "prachir") ||
-                    contains_ci(t, "com.blocker") || contains_ci(c, "com.blocker") ||
                     contains_ci(t, "com.prachir") || contains_ci(c, "com.prachir") ||
-                    contains_ci(t, "প্রাচীর") || contains_ci(c, "প্রাচীর") ||
-                    contains_ci(t, "ব্লকার") || contains_ci(c, "ব্লকার")) {
+                    contains_ci(t, "প্রাচীর") || contains_ci(c, "প্রাচীর")) {
                     targets_self_in_settings = true;
                     break;
                 }
@@ -735,7 +747,7 @@ uint64_t engine_evaluate_screen(const uint8_t* buffer, size_t buffer_len) {
             if (targets_self_in_settings) {
                 bool has_destructive_or_app_info = false;
                 if (contains_ci(cls, "InstalledAppDetails") || contains_ci(cls, "AppInfo") ||
-                    contains_ci(cls, "SpaActivity") || contains_ci(cls, "ManageApplications")) {
+                    contains_ci(cls, "SpaActivity")) {
                     has_destructive_or_app_info = true;
                 }
 

@@ -262,7 +262,7 @@ def load_existing_blocklist() -> tuple[set[str], set[str]]:
 
     d1, k1, _ = il.parse_structured(ROOT / "blocklists" / "block-list.md")
     d2, k2 = il.parse_simple(ROOT / "blocklists" / "my_list.txt")
-    retired = {"usb debugging", "oem unlocking", "oem unlock", "bare"}
+    retired = {"usb debugging", "oem unlocking", "oem unlock", "bare", "cam", "facial"}
 
     domains = {d for item in (d1 + d2) if (d := _normalize_domain(item))}
     keywords = {
@@ -302,7 +302,8 @@ def main() -> None:
         "fakku", "gelbooru", "danbooru", "e-hentai", "erome", "fapello",
         "thothub", "leaked nudes", "nude leaks", "sex tape", "sextape",
         "blowjob", "handjob", "footjob", "rimjob", "deepthroat", "creampie",
-        "cumshot", "facial", "gangbang", "threesome", "orgy", "bukkake",
+        "cumshot", "cum facial", "facial cumshot", "facial abuse", "gangbang", "threesome", "orgy", "bukkake",
+        "sex cam", "porn cam", "adult cam", "sendnudes", "nudechat",
         "bdsm", "bondage", "femdom", "domination", "cuckold", "hotwife",
         "swinger", "anal sex", "vaginal", "dildo", "vibrator", "buttplug",
         "fleshlight", "camgirl", "camwhore", "escort", "callgirl", "stripper",
@@ -313,7 +314,7 @@ def main() -> None:
         "shemale", "ladyboy", "incest", "taboo porn", "jav", "uncensored jav"
     }
     false_positive_block = {
-        "hot", "sexy", "model", "girl", "massage", "dating", "adult", "video", "live"
+        "hot", "sexy", "model", "girl", "massage", "dating", "adult", "video", "live", "cam", "facial"
     }
 
     all_domains = sorted(stevenblack | existing_domains | curated_domains | app_domains)

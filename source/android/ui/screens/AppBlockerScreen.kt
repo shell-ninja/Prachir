@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -37,7 +38,7 @@ fun AppBlockerScreen(
     val pendingAppUnblocks by repo.pendingAppUnblocks.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     var searchQuery by remember { mutableStateOf("") }
-    var filterTab by remember { mutableStateOf(0) } // 0 = All, 1 = Blocked, 2 = User, 3 = System
+    var filterTab by remember { mutableStateOf(0) } // 0 = All, 1 = Blocked, 2 = Games, 3 = Reels, 4 = User, 5 = System
     var selectedAppForLimit by remember { mutableStateOf<AppItem?>(null) }
     var pendingUnblockConfirmApp by remember { mutableStateOf<AppItem?>(null) }
     var appsSubTab by remember { mutableStateOf(0) } // 0 = Block Apps, 1 = Daily Usage
@@ -60,8 +61,10 @@ fun AppBlockerScreen(
 
             val matchesTab = when (filterTab) {
                 1 -> app.isBlocked
-                2 -> !app.isSystem
-                3 -> app.isSystem
+                2 -> app.isGame
+                3 -> app.isShortForm
+                4 -> !app.isSystem && app.isInstalled
+                5 -> app.isSystem && app.isInstalled
                 else -> true
             }
 
@@ -196,7 +199,7 @@ fun AppBlockerScreen(
             RecessedClayTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = "Search installed apps...",
+                placeholder = "Search apps, games & reels...",
                 leadingIcon = CyberIcons.Search,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -204,15 +207,22 @@ fun AppBlockerScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             // Filter Tabs (borderless matte ClayPills)
-            Row(
+            val tabs = listOf(
+                "All",
+                "Blocked (${apps.count { it.isBlocked }})",
+                "Games",
+                "Reels",
+                "User",
+                "System"
+            )
+            LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val tabs = listOf("All", "Blocked (${apps.count { it.isBlocked }})", "User", "System")
-                tabs.forEachIndexed { index, label ->
+                items(tabs.size) { index ->
                     val isSelected = filterTab == index
                     ClayPill(
-                        label = label,
+                        label = tabs[index],
                         tone = if (isSelected) ClayPillTone.ACCENT else ClayPillTone.NEUTRAL,
                         small = true,
                         onClick = { filterTab = index }
@@ -434,7 +444,8 @@ private fun AppRow(
                     AppIconView(
                         drawable = app.icon,
                         modifier = Modifier.size(34.dp),
-                        packageName = app.packageName
+                        packageName = app.packageName,
+                        iconResId = app.iconResId
                     )
                 }
 
@@ -454,12 +465,21 @@ private fun AppRow(
                     Spacer(modifier = Modifier.height(2.dp))
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val usageMins = app.todayUsageMs / 60_000L
-                        Text(
-                            text = "${usageMins}m today",
-                            color = NordicColors.TextSecondary,
-                            fontSize = 11.5.sp
-                        )
+                        if (app.isInstalled) {
+                            val usageMins = app.todayUsageMs / 60_000L
+                            Text(
+                                text = "${usageMins}m today",
+                                color = NordicColors.TextSecondary,
+                                fontSize = 11.5.sp
+                            )
+                        } else {
+                            Text(
+                                text = if (app.isBlocked) "Not installed • Pre-blocked" else "Not installed • Pre-block ready",
+                                color = if (app.isBlocked) NordicColors.AccentPrimary else NordicColors.TextSecondary,
+                                fontSize = 11.5.sp,
+                                fontWeight = if (app.isBlocked) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        }
 
                         if (app.limitMinutes > 0) {
                             Text(text = " • ", color = NordicColors.TrackMuted, fontSize = 11.sp)
@@ -581,9 +601,58 @@ private fun AppRow(
 fun AppIconView(
     drawable: Drawable?,
     modifier: Modifier = Modifier,
-    packageName: String? = null
+    packageName: String? = null,
+    iconResId: Int = 0
 ) {
-    if (drawable == null) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val cachedOrDirect = remember(drawable, packageName) {
+        when {
+            drawable != null && packageName != null ->
+                com.prachir.ui.components.AppIconCache.getOrCreate(packageName, drawable)
+            packageName != null ->
+                com.prachir.ui.components.AppIconCache.get(packageName)
+            drawable != null -> {
+                val targetSize = 96
+                val bm = Bitmap.createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
+                val canvas = android.graphics.Canvas(bm)
+                drawable.setBounds(0, 0, targetSize, targetSize)
+                drawable.draw(canvas)
+                bm.asImageBitmap()
+            }
+            else -> null
+        }
+    }
+
+    val loadedBitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+        initialValue = cachedOrDirect,
+        key1 = packageName,
+        key2 = iconResId,
+        key3 = drawable
+    ) {
+        if (cachedOrDirect != null) {
+            value = cachedOrDirect
+            return@produceState
+        }
+        if (packageName != null || iconResId != 0) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                if (packageName != null) {
+                    com.prachir.ui.components.AppIconCache.loadForPackage(context, packageName, iconResId)
+                } else {
+                    val catDrawable = com.prachir.data.PopularAppCatalog.loadDrawable(context, iconResId)
+                    com.prachir.ui.components.AppIconCache.getOrCreate("res:$iconResId", catDrawable)
+                }
+            }
+        }
+    }
+
+    val bitmap = cachedOrDirect ?: loadedBitmap
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = null,
+            modifier = modifier.clip(RoundedCornerShape(12.dp))
+        )
+    } else {
         Box(
             modifier = modifier
                 .clip(RoundedCornerShape(12.dp))
@@ -597,33 +666,5 @@ fun AppIconView(
                 modifier = Modifier.size(20.dp)
             )
         }
-        return
-    }
-
-    val bitmap = remember(drawable, packageName) {
-        if (packageName != null) {
-            com.prachir.ui.components.AppIconCache.getOrCreate(packageName, drawable)
-        } else {
-            val targetSize = 96
-            val bm = Bitmap.createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
-            val canvas = android.graphics.Canvas(bm)
-            drawable.setBounds(0, 0, targetSize, targetSize)
-            drawable.draw(canvas)
-            bm.asImageBitmap()
-        }
-    }
-
-    if (bitmap != null) {
-        Image(
-            bitmap = bitmap,
-            contentDescription = null,
-            modifier = modifier.clip(RoundedCornerShape(12.dp))
-        )
-    } else {
-        Box(
-            modifier = modifier
-                .clip(RoundedCornerShape(12.dp))
-                .background(CyberCardSurface)
-        )
     }
 }

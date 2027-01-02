@@ -19,7 +19,7 @@ class AppInfoPenaltyAndAutoRestoreWatchdogTest {
                 isProtectionActive = true,
                 eventPackage = "com.android.settings",
                 className = "com.android.settings.applications.InstalledAppDetails",
-                nodeText = "App info Blocker Force stop Uninstall Storage & cache"
+                nodeText = "App info Prachir Force stop Uninstall Storage & cache"
             ),
             TamperEvalInput(
                 isDebugBuild = false,
@@ -27,19 +27,19 @@ class AppInfoPenaltyAndAutoRestoreWatchdogTest {
                 isDeviceOwnerLocked = true,
                 eventPackage = "com.samsung.android.settings",
                 className = "com.android.settings.SubSettings",
-                nodeText = "Blocker Storage & cache Clear storage Clear data"
+                nodeText = "Prachir Storage & cache Clear storage Clear data"
             ),
             TamperEvalInput(
                 isDebugBuild = false,
                 isProtectionActive = true,
                 eventPackage = "com.transsion.settings",
-                nodeText = "Force stop? If you force stop an app, it may misbehave. Blocker Cancel Force stop"
+                nodeText = "Force stop? If you force stop an app, it may misbehave. Prachir Cancel Force stop"
             ),
             TamperEvalInput(
                 isDebugBuild = false,
                 isProtectionActive = true,
                 eventPackage = "com.google.android.packageinstaller",
-                nodeText = "Blocker Do you want to uninstall this app? Cancel OK"
+                nodeText = "Prachir Do you want to uninstall this app? Cancel OK"
             ),
             TamperEvalInput(
                 isDebugBuild = false,
@@ -48,8 +48,8 @@ class AppInfoPenaltyAndAutoRestoreWatchdogTest {
                 eventType = ScopedTamperGuard.EVENT_VIEW_CLICKED,
                 className = "com.android.settings.applications.manageapplications.ManageApplications",
                 windowTitle = "App management",
-                clickedText = "Blocker",
-                nodeText = "All apps Search apps Blocker Chrome YouTube"
+                clickedText = "Prachir",
+                nodeText = "All apps Search apps Prachir Chrome YouTube"
             )
         )
         for ((idx, input) in blockedCases.withIndex()) {
@@ -57,7 +57,7 @@ class AppInfoPenaltyAndAutoRestoreWatchdogTest {
             assertTrue("Expected block for case $idx ($res)", res.isBlocked)
         }
 
-        // Allowed: scrolling past "Blocker" in "App management", or opening App Info for another app, or Protection OFF
+        // Allowed: scrolling past "Prachir" in "App management", or opening App Info for another app, or Protection OFF
         val allowedCases = listOf(
             TamperEvalInput(
                 isDebugBuild = false,
@@ -66,7 +66,7 @@ class AppInfoPenaltyAndAutoRestoreWatchdogTest {
                 eventType = ScopedTamperGuard.EVENT_WINDOW_CONTENT_CHANGED,
                 className = "com.android.settings.applications.manageapplications.ManageApplications",
                 windowTitle = "App management",
-                nodeText = "App management Search apps Blocker Chrome WhatsApp YouTube"
+                nodeText = "App management Search apps Prachir Chrome WhatsApp YouTube"
             ),
             TamperEvalInput(
                 isDebugBuild = false,
@@ -77,10 +77,23 @@ class AppInfoPenaltyAndAutoRestoreWatchdogTest {
             ),
             TamperEvalInput(
                 isDebugBuild = false,
+                isProtectionActive = true,
+                eventPackage = "com.android.settings",
+                className = "com.android.settings.applications.InstalledAppDetails",
+                nodeText = "App info Blocker com.blocker Force stop Uninstall Storage & cache"
+            ),
+            TamperEvalInput(
+                isDebugBuild = false,
+                isProtectionActive = true,
+                eventPackage = "com.google.android.packageinstaller",
+                nodeText = "Blocker Do you want to uninstall this app? Cancel OK"
+            ),
+            TamperEvalInput(
+                isDebugBuild = false,
                 isProtectionActive = false,
                 eventPackage = "com.android.settings",
                 className = "com.android.settings.applications.InstalledAppDetails",
-                nodeText = "App info Blocker Force stop Uninstall Storage & cache"
+                nodeText = "App info Prachir Force stop Uninstall Storage & cache"
             )
         )
         for ((idx, input) in allowedCases.withIndex()) {
@@ -90,16 +103,16 @@ class AppInfoPenaltyAndAutoRestoreWatchdogTest {
     }
 
     @Test
-    fun launcherPopupGuard_blocksOnlyBlockerShortcutPopupNotOtherApps() {
+    fun launcherPopupGuard_blocksOnlyPrachirShortcutPopupNotOtherApps() {
         assertTrue(
             ScopedTamperGuard.isLauncherPopupTargetingSelf(
-                popupTexts = listOf("Blocker", "App info", "Pause app", "Widgets"),
+                popupTexts = listOf("Prachir", "App info", "Pause app", "Widgets"),
                 clickedTextLower = "app info"
             )
         )
         assertTrue(
             ScopedTamperGuard.isLauncherPopupTargetingSelf(
-                popupTexts = listOf("Blocker", "Uninstall", "Remove"),
+                popupTexts = listOf("Prachir", "Uninstall", "Remove"),
                 clickedTextLower = ""
             )
         )
@@ -113,8 +126,8 @@ class AppInfoPenaltyAndAutoRestoreWatchdogTest {
 
     @Test
     fun accessibilityAutoRestoreWatchdog_mergesRemovesAndEnforcesCooldownCleanly() {
-        val targetFlat = "com.prachir/com.prachir.BlockerAccessibilityService"
-        val targetShort = "com.prachir/.BlockerAccessibilityService"
+        val targetFlat = "com.prachir/com.prachir.PrachirAccessibilityService"
+        val targetShort = "com.prachir/.PrachirAccessibilityService"
         val talkBack = "com.google.android.marvin.talkback/.TalkBackService"
         val bitwarden = "com.x8bit.bitwarden/.AccessibilityService"
 
@@ -136,7 +149,7 @@ class AppInfoPenaltyAndAutoRestoreWatchdogTest {
             )
         )
 
-        // Remove strips ONLY Blocker (flat or short) while preserving third-party services
+        // Remove strips ONLY Prachir (flat or short) while preserving third-party services
         assertEquals(
             "$talkBack:$bitwarden",
             AccessibilityAutoRestoreWatchdog.removeAccessibilityService(

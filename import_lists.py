@@ -114,7 +114,7 @@ def parse_whitelist(path: Path):
     return out
 
 
-RETIRED_KEYWORDS = {"usb debugging", "oem unlocking", "oem unlock", "bare"}
+RETIRED_KEYWORDS = {"usb debugging", "oem unlocking", "oem unlock", "bare", "cam", "facial"}
 
 
 def main():

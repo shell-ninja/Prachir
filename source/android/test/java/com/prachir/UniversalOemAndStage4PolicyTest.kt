@@ -105,18 +105,30 @@ class UniversalOemAndStage4PolicyTest {
             assertEquals(0, lockNowCount)
         }
 
-        // Cross-OEM Accessibility sub-pages blocked while OEM root Settings dashboards stay allowed when not Settings-locked
-        val samsungOneUiA11y = ScopedTamperGuard.evaluate(
+        // Shared Accessibility Installed apps list stays allowed; Prachir's own detail page is blocked
+        val samsungOneUiA11yList = ScopedTamperGuard.evaluate(
             TamperEvalInput(
                 isDebugBuild = true,
                 isProtectionActive = true,
                 eventPackage = "com.samsung.android.settings",
                 eventType = EVENT_WINDOW_STATE_CHANGED,
                 windowTitle = "Installed apps",
-                nodeText = "Accessibility Installed apps Blocker TalkBack"
+                nodeText = "Accessibility Installed apps Blocker Prachir TalkBack"
             )
         )
-        assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), samsungOneUiA11y)
+        assertEquals(TamperDecision.Allow, samsungOneUiA11yList)
+
+        val samsungOneUiPrachirDetail = ScopedTamperGuard.evaluate(
+            TamperEvalInput(
+                isDebugBuild = true,
+                isProtectionActive = true,
+                eventPackage = "com.samsung.android.settings",
+                eventType = EVENT_WINDOW_STATE_CHANGED,
+                windowTitle = "Prachir",
+                nodeText = "Prachir Use Prachir Prachir shortcut"
+            )
+        )
+        assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), samsungOneUiPrachirDetail)
 
         val xiaomiRootDashboard = ScopedTamperGuard.evaluate(
             TamperEvalInput(

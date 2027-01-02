@@ -502,10 +502,11 @@ fun FocusScreen(
             // ==========================================
             val filteredApps = remember(apps, appSearchQuery, focus.allowedApps, appFilterTab) {
                 val q = appSearchQuery.trim().lowercase()
+                val installedOnly = apps.filter { it.isInstalled }
                 val baseList = when (appFilterTab) {
-                    0 -> apps.filter { !it.isSystem }
-                    1 -> apps.filter { it.isSystem }
-                    else -> apps
+                    0 -> installedOnly.filter { !it.isSystem }
+                    1 -> installedOnly.filter { it.isSystem }
+                    else -> installedOnly
                 }
                 baseList
                     .filter { q.isEmpty() || it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q) }
@@ -2279,10 +2280,11 @@ fun ScheduleAppPickerDialog(
 
                 val filtered = remember(allApps, searchQuery, tabIndex, initialAllowed) {
                     val q = searchQuery.trim().lowercase()
+                    val installedOnly = allApps.filter { it.isInstalled }
                     val base = when (tabIndex) {
-                        0 -> allApps.filter { !it.isSystem }
-                        1 -> allApps.filter { it.isSystem }
-                        else -> allApps
+                        0 -> installedOnly.filter { !it.isSystem }
+                        1 -> installedOnly.filter { it.isSystem }
+                        else -> installedOnly
                     }
                     base.filter { q.isEmpty() || it.label.lowercase().contains(q) || it.packageName.lowercase().contains(q) }
                         .sortedWith(

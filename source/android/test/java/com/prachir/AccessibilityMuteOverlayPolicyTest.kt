@@ -16,7 +16,7 @@ class AccessibilityMuteOverlayPolicyTest {
                 isScreenInteractive = true,
                 hasActiveRoot = true,
                 activeRootPackage = "com.android.settings",
-                rootTextLower = "accessibility blocker use blocker shortcut",
+                rootTextLower = "accessibility prachir use prachir shortcut",
                 isToggleVisibleOnScreen = true
             )
         )
@@ -109,7 +109,7 @@ class AccessibilityMuteOverlayPolicyTest {
                 isScreenInteractive = true,
                 hasActiveRoot = true,
                 activeRootPackage = "com.android.settings",
-                rootTextLower = "accessibility downloaded apps talkback select to speak blocker",
+                rootTextLower = "accessibility downloaded apps talkback select to speak prachir",
                 isToggleVisibleOnScreen = true
             )
         )
@@ -144,7 +144,7 @@ class AccessibilityMuteOverlayPolicyTest {
                 isScreenInteractive = true,
                 hasActiveRoot = true,
                 activeRootPackage = "com.android.settings",
-                rootTextLower = "accessibility blocker use blocker",
+                rootTextLower = "accessibility prachir use prachir",
                 isToggleVisibleOnScreen = false
             )
         )

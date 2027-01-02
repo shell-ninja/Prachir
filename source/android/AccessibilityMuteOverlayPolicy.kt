@@ -52,7 +52,7 @@ object AccessibilityMuteOverlayPolicy {
         hasActiveRoot: Boolean,
         activeRootPackage: String?,
         rootTextLower: String,
-        appLabelLower: String = "blocker",
+        appLabelLower: String = "prachir",
         appPackageLower: String = "com.prachir",
         isToggleVisibleOnScreen: Boolean
     ): Boolean {
@@ -67,19 +67,18 @@ object AccessibilityMuteOverlayPolicy {
             return false
         }
 
-        val nameLower = appLabelLower.trim().lowercase().ifEmpty { "blocker" }
+        val nameLower = appLabelLower.trim().lowercase().ifEmpty { "prachir" }
         val pkgLower = appPackageLower.trim().lowercase().ifEmpty { "com.prachir" }
 
-        val mentionsSelf = "blocker" in rootTextLower ||
-            "prachir" in rootTextLower ||
-            "ব্লকার" in rootTextLower ||
+        val mentionsSelf = "prachir" in rootTextLower ||
+            "প্রাচীর" in rootTextLower ||
             pkgLower in rootTextLower ||
             nameLower in rootTextLower
         if (!mentionsSelf) return false
 
-        val isStopDialog = "stop blocker" in rootTextLower ||
-            "turn off blocker" in rootTextLower ||
-            "turning off blocker" in rootTextLower ||
+        val isStopDialog = "stop prachir" in rootTextLower ||
+            "turn off prachir" in rootTextLower ||
+            "turning off prachir" in rootTextLower ||
             "stop $nameLower" in rootTextLower ||
             "turn off $nameLower" in rootTextLower ||
             "turning off $nameLower" in rootTextLower
@@ -94,15 +93,15 @@ object AccessibilityMuteOverlayPolicy {
             "display and text" in rootTextLower ||
             "talkback" in rootTextLower ||
             "select to speak" in rootTextLower) &&
-            "use blocker" !in rootTextLower &&
+            "use prachir" !in rootTextLower &&
             "use $nameLower" !in rootTextLower &&
             "use service" !in rootTextLower
         if (hasMainListHeader) return false
 
-        val hasSwitchOrA11yDetail = "use blocker" in rootTextLower ||
+        val hasSwitchOrA11yDetail = "use prachir" in rootTextLower ||
             "use $nameLower" in rootTextLower ||
             "use service" in rootTextLower ||
-            "ব্লকার ব্যবহার" in rootTextLower ||
+            "প্রাচীর ব্যবহার" in rootTextLower ||
             "shortcut" in rootTextLower ||
             "accessibility" in rootTextLower
         return hasSwitchOrA11yDetail

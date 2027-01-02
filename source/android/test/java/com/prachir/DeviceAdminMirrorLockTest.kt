@@ -14,7 +14,7 @@ import org.junit.Test
 class DeviceAdminMirrorLockTest {
 
     @Test
-    fun deviceAdminBlockerScreensAndListTap_blockInStandardAndDeviceOwnerAndSharePenaltyEscalation() {
+    fun deviceAdminPrachirScreensAndListTap_blockInStandardAndDeviceOwnerAndSharePenaltyEscalation() {
         val standardDetail = ScopedTamperGuard.evaluate(
             TamperEvalInput(
                 isDebugBuild = false,
@@ -24,7 +24,7 @@ class DeviceAdminMirrorLockTest {
                 eventPackage = "com.android.settings",
                 eventType = EVENT_WINDOW_STATE_CHANGED,
                 className = "com.android.settings.applications.DeviceAdminAdd",
-                nodeText = "Blocker Device admin app Deactivate this device admin app Erase all data Lock the screen"
+                nodeText = "Prachir Device admin app Deactivate this device admin app Erase all data Lock the screen"
             )
         )
         assertEquals(TamperDecision.Block(TamperRule.RULE_D_DEVICE_ADMIN), standardDetail)
@@ -38,7 +38,7 @@ class DeviceAdminMirrorLockTest {
                 eventPackage = "com.samsung.android.settings",
                 eventType = EVENT_WINDOW_CONTENT_CHANGED,
                 className = "com.android.settings.SubSettings",
-                nodeText = "Phone administrator Blocker Deactivate & uninstall"
+                nodeText = "Phone administrator Prachir Deactivate & uninstall"
             )
         )
         assertEquals(TamperDecision.Block(TamperRule.RULE_D_DEVICE_ADMIN), deviceOwnerDeactivateAndUninstall)
@@ -52,13 +52,13 @@ class DeviceAdminMirrorLockTest {
                 eventPackage = "com.android.settings",
                 eventType = EVENT_VIEW_CLICKED,
                 className = "com.android.settings.DeviceAdminSettings",
-                nodeText = "Device admin apps Find My Device Blocker",
-                clickedText = "Blocker"
+                nodeText = "Device admin apps Find My Device Prachir",
+                clickedText = "Prachir"
             )
         )
         assertEquals(TamperDecision.Block(TamperRule.RULE_D_DEVICE_ADMIN), listRowClick)
 
-        // Confirm clicking "Blocker" inside Device admin apps shares the same 4-stage penalty escalation
+        // Confirm clicking "Prachir" inside Device admin apps shares the same 4-stage penalty escalation
         val penaltyEngine = AccessibilityPenaltyController.Engine(AccessibilityPenaltyController.InMemoryStateStore())
         val firstStrike = penaltyEngine.onAccessibilityTamperDetected(
             isDebugBuild = false,
@@ -79,7 +79,7 @@ class DeviceAdminMirrorLockTest {
                 eventPackage = "com.android.settings",
                 eventType = EVENT_WINDOW_STATE_CHANGED,
                 className = "com.android.settings.applications.DeviceAdminAdd",
-                nodeText = "Blocker Device admin app Deactivate this device admin app"
+                nodeText = "Prachir Device admin app Deactivate this device admin app"
             )
         )
         assertEquals(TamperDecision.Allow, protectionOff)
@@ -109,5 +109,62 @@ class DeviceAdminMirrorLockTest {
         )
         assertEquals(TamperDecision.Allow, scrollingAdminRow)
         assertFalse(ScopedTamperGuard.isBlockedDeviceAdminTap("Security", "Settings Battery Security"))
+    }
+
+    @Test
+    fun legacyBlockerDeviceAdminAndSharedAdminList_areAllowedWhilePrachirRowToggleAndDetailAreBlocked() {
+        val sharedList = ScopedTamperGuard.evaluate(
+            TamperEvalInput(
+                isDebugBuild = false,
+                isProtectionActive = true,
+                isDeviceAdminActive = true,
+                eventPackage = "com.android.settings",
+                eventType = EVENT_WINDOW_STATE_CHANGED,
+                className = "com.android.settings.DeviceAdminSettings",
+                nodeText = "Device admin apps Find My Device Blocker Prachir"
+            )
+        )
+        assertEquals(TamperDecision.Allow, sharedList)
+
+        val legacyBlockerRowClick = ScopedTamperGuard.evaluate(
+            TamperEvalInput(
+                isDebugBuild = false,
+                isProtectionActive = true,
+                isDeviceAdminActive = true,
+                eventPackage = "com.android.settings",
+                eventType = EVENT_VIEW_CLICKED,
+                className = "com.android.settings.DeviceAdminSettings",
+                nodeText = "Device admin apps Find My Device Blocker Prachir",
+                clickedText = "Blocker"
+            )
+        )
+        assertEquals(TamperDecision.Allow, legacyBlockerRowClick)
+
+        val legacyBlockerDetail = ScopedTamperGuard.evaluate(
+            TamperEvalInput(
+                isDebugBuild = false,
+                isProtectionActive = true,
+                isDeviceAdminActive = true,
+                eventPackage = "com.android.settings",
+                eventType = EVENT_WINDOW_STATE_CHANGED,
+                className = "com.android.settings.applications.DeviceAdminAdd",
+                nodeText = "Blocker Device admin app Deactivate this device admin app"
+            )
+        )
+        assertEquals(TamperDecision.Allow, legacyBlockerDetail)
+
+        val prachirFocusToggle = ScopedTamperGuard.evaluate(
+            TamperEvalInput(
+                isDebugBuild = false,
+                isProtectionActive = true,
+                isDeviceAdminActive = true,
+                eventPackage = "com.android.settings",
+                eventType = ScopedTamperGuard.EVENT_VIEW_FOCUSED,
+                className = "com.android.settings.DeviceAdminSettings",
+                nodeText = "Device admin apps Blocker Prachir",
+                clickedText = "Prachir"
+            )
+        )
+        assertEquals(TamperDecision.Block(TamperRule.RULE_D_DEVICE_ADMIN), prachirFocusToggle)
     }
 }

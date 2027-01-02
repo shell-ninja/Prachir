@@ -8,6 +8,7 @@ package com.prachir
 object ScopedTamperGuard {
 
     const val EVENT_VIEW_CLICKED = 1
+    const val EVENT_VIEW_FOCUSED = 8
     const val EVENT_WINDOW_STATE_CHANGED = 32
     const val EVENT_NOTIFICATION_STATE_CHANGED = 64
     const val EVENT_WINDOW_CONTENT_CHANGED = 2048
@@ -152,7 +153,7 @@ object ScopedTamperGuard {
         val nodeText: String = "",
         val clickedText: String = "",
         val appPackage: String = "com.prachir",
-        val appLabel: String = "Blocker"
+        val appLabel: String = "Prachir"
     )
 
     sealed class TamperDecision {
@@ -176,11 +177,8 @@ object ScopedTamperGuard {
 
     private fun mentionsSelf(textLower: String, appLabelLower: String, appPkgLower: String): Boolean {
         if (textLower.isEmpty()) return false
-        return "blocker" in textLower ||
-            "prachir" in textLower ||
+        return "prachir" in textLower ||
             "com.prachir" in textLower ||
-            "com.blocker" in textLower ||
-            "ব্লকার" in textLower ||
             "প্রাচীর" in textLower ||
             (appPkgLower.isNotEmpty() && appPkgLower in textLower) ||
             (appLabelLower.isNotEmpty() && appLabelLower in textLower)
@@ -210,11 +208,11 @@ object ScopedTamperGuard {
             "accessibility shortcuts" in nodeTextLower ||
             "more downloaded services" in nodeTextLower ||
             "accessibility menu" in nodeTextLower ||
-            "use blocker" in nodeTextLower ||
-            "stop blocker" in nodeTextLower ||
-            "turn off blocker" in nodeTextLower ||
-            "turning off blocker" in nodeTextLower ||
-            "ব্লকার ব্যবহার" in nodeTextLower
+            "use prachir" in nodeTextLower ||
+            "stop prachir" in nodeTextLower ||
+            "turn off prachir" in nodeTextLower ||
+            "turning off prachir" in nodeTextLower ||
+            "প্রাচীর ব্যবহার" in nodeTextLower
         if (hasInnerA11yContent) return false
 
         var rootCategories = 0
@@ -235,27 +233,32 @@ object ScopedTamperGuard {
             "homepageactivity" in classNameLower
     }
 
-    fun isStopAccessibilityConfirmation(combinedLower: String, appLabelLower: String = "blocker"): Boolean =
-        "stop blocker" in combinedLower ||
-            "turn off blocker" in combinedLower ||
-            "turning off blocker" in combinedLower ||
-            "stop $appLabelLower" in combinedLower ||
-            "turn off $appLabelLower" in combinedLower ||
-            "turning off $appLabelLower" in combinedLower ||
-            ("বন্ধ" in combinedLower && ("blocker" in combinedLower || appLabelLower in combinedLower) && "accessibility" in combinedLower) ||
-            ("stop service" in combinedLower && ("blocker" in combinedLower || appLabelLower in combinedLower))
+    fun isStopAccessibilityConfirmation(combinedLower: String, appLabelLower: String = "prachir"): Boolean {
+        val nameLower = appLabelLower.trim().lowercase().ifEmpty { "prachir" }
+        val mentions = "prachir" in combinedLower || "প্রাচীর" in combinedLower || nameLower in combinedLower
+        if (!mentions) return false
+        return "stop prachir" in combinedLower ||
+            "turn off prachir" in combinedLower ||
+            "turning off prachir" in combinedLower ||
+            "stop $nameLower" in combinedLower ||
+            "turn off $nameLower" in combinedLower ||
+            "turning off $nameLower" in combinedLower ||
+            ("বন্ধ" in combinedLower && ("accessibility" in combinedLower || "অ্যাক্সেসিবিলিটি" in combinedLower)) ||
+            "stop service" in combinedLower ||
+            (("stop" in combinedLower || "turn off" in combinedLower || "disable" in combinedLower) &&
+                ("service" in combinedLower || "accessibility" in combinedLower))
+    }
 
     /**
-     * Detects ANY Accessibility Settings page (top-level Accessibility menu, Downloaded apps /
-     * Installed services / Accessibility services, Blocker Accessibility detail page, Settings Search
-     * jumps into Accessibility, and "Stop Blocker" confirmation dialogs), while NEVER false-positiving
-     * on the main Settings root dashboard.
+     * Detects Prachir's own Accessibility detail/toggle page and "Stop Prachir" confirmation dialogs,
+     * while NEVER blocking the top-level Accessibility menu, Downloaded apps list, or unrelated apps
+     * (including legacy Blocker).
      */
     fun isAccessibilitySettingsPage(
         classNameLower: String,
         titleLower: String,
         nodeTextLower: String,
-        appLabelLower: String = "blocker",
+        appLabelLower: String = "prachir",
         appPkgLower: String = "com.prachir"
     ): Boolean {
         val combined = "$titleLower $nodeTextLower".trim()
@@ -266,105 +269,63 @@ object ScopedTamperGuard {
             return false
         }
 
-        val hasExplicitA11yClass = "accessibilitysettings" in classNameLower ||
-            "toggleaccessibilityservice" in classNameLower ||
+        if (isStopAccessibilityConfirmation(combined, appLabelLower)) {
+            return true
+        }
+
+        if (!mentionsSelf(combined, appLabelLower, appPkgLower)) {
+            return false
+        }
+
+        if (isAccessibilityMainList(combined, appLabelLower)) {
+            return false
+        }
+
+        val hasDetailA11yClass = "toggleaccessibilityservice" in classNameLower ||
             "accessibilitydetails" in classNameLower ||
-            "installedservices" in classNameLower ||
-            "accessibilityshortcut" in classNameLower ||
             "accessibilityservicewarning" in classNameLower ||
             "togglefeaturepreferencefragment" in classNameLower
-        if (hasExplicitA11yClass) return true
+
+        val nameLower = appLabelLower.trim().lowercase().ifEmpty { "prachir" }
+        val hasSelfToggleControl = "use prachir" in combined ||
+            "use $nameLower" in combined ||
+            "prachir shortcut" in combined ||
+            "$nameLower shortcut" in combined ||
+            "প্রাচীর ব্যবহার" in combined ||
+            "use service" in combined
 
         val isAppInfoClass = "installedappdetails" in classNameLower ||
             "applicationdetails" in classNameLower ||
             "appinfo" in classNameLower
-        if (isAppInfoClass && !isStopAccessibilityConfirmation(combined, appLabelLower) && "use $appLabelLower" !in combined && "use blocker" !in combined) {
+        if (isAppInfoClass && !hasSelfToggleControl) {
             return false
         }
 
         val trimmedTitle = titleLower.trim()
-        val hasA11yHeader = trimmedTitle == "accessibility" ||
-            trimmedTitle == "downloaded apps" ||
-            trimmedTitle == "installed apps" ||
-            trimmedTitle == "downloaded services" ||
-            trimmedTitle == "installed services" ||
-            trimmedTitle == "accessibility services" ||
-            trimmedTitle == "accessibility features" ||
-            trimmedTitle == "more downloaded services" ||
-            trimmedTitle == "shortcuts & accessibility" ||
-            trimmedTitle == "অ্যাক্সেসিবিলিটি" ||
-            (mentionsSelf(trimmedTitle, appLabelLower, appPkgLower) &&
-                ("use " in combined || "shortcut" in combined || "accessibility" in combined))
-        if (hasA11yHeader) return true
+        val hasSelfA11yHeader = mentionsSelf(trimmedTitle, appLabelLower, appPkgLower) &&
+            ("use " in combined || "shortcut" in combined || "accessibility" in combined || hasDetailA11yClass)
 
-        return ("subsettings" in classNameLower && "accessibility" in titleLower) ||
-            ("subsettings" in classNameLower && "search" in combined && "accessibility" in combined &&
-                ("blocker" in combined || appLabelLower in combined || "service" in combined || "shortcut" in combined || "downloaded" in combined || "installed" in combined)) ||
-            "downloaded apps" in combined ||
-            "downloaded services" in combined ||
-            "installed services" in combined ||
-            "accessibility services" in combined ||
-            "accessibility features" in combined ||
-            ("installed apps" in combined && "accessibility" in combined) ||
-            "screen readers" in combined ||
-            "talkback" in combined ||
-            "select to speak" in combined ||
-            "switch access" in combined ||
-            "color and motion" in combined ||
-            "interaction controls" in combined ||
-            "accessibility shortcuts" in combined ||
-            "more downloaded services" in combined ||
-            "accessibility menu" in combined ||
-            "use blocker" in combined ||
-            "use $appLabelLower" in combined ||
-            "blocker shortcut" in combined ||
-            isStopAccessibilityConfirmation(combined, appLabelLower) ||
-            "ব্লকার ব্যবহার" in combined ||
-            ("accessibility" in combined && ("system controls" in combined || "caption preferences" in combined || "audio" in combined || "general" in combined))
+        return hasDetailA11yClass || hasSelfToggleControl || hasSelfA11yHeader
     }
 
     /**
-     * Layer 1 tap-level 0 ms pre-emption: detects taps directly on "Accessibility",
-     * "Downloaded apps" / "Installed services", or Blocker Accessibility rows inside Settings
-     * BEFORE Android finishes opening the Accessibility page, while keeping main Settings
-     * dashboard scrolling 100% untouched.
+     * Layer 1 tap-level 0 ms pre-emption: blocks tapping Prachir's row or inline toggle inside
+     * Accessibility / Downloaded apps / Installed services, or "Use Prachir" / "Stop Prachir" dialogs,
+     * while allowing browsing top-level Accessibility menus and managing unrelated apps (like Blocker).
      */
     fun isBlockedAccessibilityTap(
         clickedTextLower: String,
         windowContextLower: String = "",
-        appLabelLower: String = "blocker",
+        appLabelLower: String = "prachir",
         appPkgLower: String = "com.prachir"
     ): Boolean {
         val raw = clickedTextLower.trim().lowercase()
         if (raw.isEmpty()) return false
 
-        val lines = raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
-        val firstLine = lines.firstOrNull().orEmpty()
-
-        val directA11yTap = lines.any { line ->
-            line == "accessibility" ||
-                line == "shortcuts & accessibility" ||
-                line == "অ্যাক্সেসিবিলিটি" ||
-                line == "accessibility settings" ||
-                line == "accessibility features" ||
-                line == "accessibility services" ||
-                line == "accessibility menu" ||
-                line == "accessibility shortcuts" ||
-                line == "downloaded apps" ||
-                line == "installed apps" ||
-                line == "downloaded services" ||
-                line == "installed services" ||
-                line == "more downloaded services"
-        } || Regex(
-            "^(?:accessibility|অ্যাক্সেসিবিলিটি)(?:$|\\s*[,:-]|\\s+(?:screen readers|talkback|display|interaction|vision|hearing|services|settings|menu|shortcut|installed|downloaded))"
-        ).containsMatchIn(firstLine)
-        if (directA11yTap) return true
-
-        if ("downloaded apps" in raw || "downloaded services" in raw ||
-            "installed services" in raw || "accessibility services" in raw ||
-            "use blocker" in raw || "use $appLabelLower" in raw ||
-            "ব্লকার ব্যবহার" in raw ||
-            isStopAccessibilityConfirmation(raw, appLabelLower)
+        val nameLower = appLabelLower.trim().lowercase().ifEmpty { "prachir" }
+        if ("use prachir" in raw || "use $nameLower" in raw ||
+            "প্রাচীর ব্যবহার" in raw ||
+            isStopAccessibilityConfirmation(raw, nameLower)
         ) {
             return true
         }
@@ -381,15 +342,11 @@ object ScopedTamperGuard {
             "accessibilitydetails" in ctx ||
             "togglefeaturepreferencefragment" in ctx
 
-        if (inA11yContext) {
-            if ("installed apps" in raw || mentionsSelf(raw, appLabelLower, appPkgLower)) {
-                return true
-            }
-        }
-        return false
+        return inA11yContext && mentionsSelf(raw, nameLower, appPkgLower)
     }
 
-    private fun isAccessibilityMainList(combinedLower: String): Boolean {
+    private fun isAccessibilityMainList(combinedLower: String, appLabelLower: String = "prachir"): Boolean {
+        val nameLower = appLabelLower.trim().lowercase().ifEmpty { "prachir" }
         val hasListHeader = "downloaded apps" in combinedLower ||
             "downloaded services" in combinedLower ||
             "installed apps" in combinedLower ||
@@ -402,10 +359,10 @@ object ScopedTamperGuard {
             "talkback" in combinedLower ||
             "select to speak" in combinedLower ||
             "switch access" in combinedLower
-        val hasDetailControl = "use blocker" in combinedLower ||
-            "stop blocker" in combinedLower ||
-            "turn off blocker" in combinedLower ||
-            "turning off blocker" in combinedLower
+        val hasDetailControl = "use prachir" in combinedLower ||
+            "use $nameLower" in combinedLower ||
+            "প্রাচীর ব্যবহার" in combinedLower ||
+            isStopAccessibilityConfirmation(combinedLower, nameLower)
         return hasListHeader && !hasDetailControl
     }
 
@@ -428,7 +385,7 @@ object ScopedTamperGuard {
     fun isThirdPartyUninstallBlockerDialog(
         combinedLower: String,
         classNameLower: String = "",
-        appLabelLower: String = "blocker",
+        appLabelLower: String = "prachir",
         appPkgLower: String = "com.prachir"
     ): Boolean {
         if (!mentionsSelf(combinedLower, appLabelLower, appPkgLower)) return false
@@ -443,10 +400,10 @@ object ScopedTamperGuard {
         }
         val hasExplicitUninstallPrompt = "do you want to uninstall" in combinedLower ||
             "uninstall this app" in combinedLower ||
-            "uninstall blocker" in combinedLower ||
+            
             "uninstall $appLabelLower" in combinedLower ||
-            "remove blocker" in combinedLower ||
-            "delete blocker" in combinedLower ||
+            
+            
             "আনইনস্টল করতে চান" in combinedLower ||
             (("uninstall" in combinedLower || "আনইনস্টল" in combinedLower) &&
                 ("cancel" in combinedLower || "ok" in combinedLower || "confirm" in combinedLower || "dialog" in classNameLower || "alert" in classNameLower))
@@ -455,14 +412,14 @@ object ScopedTamperGuard {
 
     fun isDeviceAdminDeactivateConfirmation(
         combinedLower: String,
-        appLabelLower: String = "blocker",
+        appLabelLower: String = "prachir",
         appPkgLower: String = "com.prachir"
     ): Boolean {
         if (!mentionsSelf(combinedLower, appLabelLower, appPkgLower)) return false
         return "deactivate this device admin" in combinedLower ||
             "deactivate this device administrator" in combinedLower ||
             "deactivate & uninstall" in combinedLower ||
-            "deactivate blocker" in combinedLower ||
+            
             "deactivate $appLabelLower" in combinedLower ||
             "deactivate admin app" in combinedLower ||
             "remove active admin" in combinedLower ||
@@ -478,7 +435,7 @@ object ScopedTamperGuard {
     fun isBlockedDeviceAdminTap(
         clickedTextLower: String,
         windowContextLower: String = "",
-        appLabelLower: String = "blocker",
+        appLabelLower: String = "prachir",
         appPkgLower: String = "com.prachir"
     ): Boolean {
         val clicked = clickedTextLower.trim()
@@ -489,7 +446,7 @@ object ScopedTamperGuard {
             "deactivate & uninstall" in clicked ||
             "remove active admin" in clicked ||
             clicked == "deactivate" ||
-            clicked == "deactivate blocker" ||
+            
             "নিষ্ক্রিয়" in clicked
         if (hasDeactivateAction && mentionsSelf(combined, appLabelLower, appPkgLower)) {
             return true
@@ -500,7 +457,7 @@ object ScopedTamperGuard {
 
     fun isAppInfoDestructiveDialog(
         combinedLower: String,
-        appLabelLower: String = "blocker",
+        appLabelLower: String = "prachir",
         appPkgLower: String = "com.prachir"
     ): Boolean {
         if (!mentionsSelf(combinedLower, appLabelLower, appPkgLower)) return false
@@ -529,12 +486,12 @@ object ScopedTamperGuard {
         clickedTextLower: String,
         windowContextLower: String = "",
         classNameLower: String = "",
-        appLabelLower: String = "blocker",
+        appLabelLower: String = "prachir",
         appPkgLower: String = "com.prachir"
     ): Boolean {
         val clicked = clickedTextLower.trim()
         if (clicked.isEmpty()) return false
-        if (isAccessibilityMainList(windowContextLower)) return false
+        if (isAccessibilityMainList(windowContextLower, appLabelLower)) return false
 
         val combined = "$clicked $windowContextLower $classNameLower".trim()
         // Case 1: Tapping Blocker row inside Apps / All apps / Manage apps / App management list
@@ -559,7 +516,7 @@ object ScopedTamperGuard {
     fun isAppInfoBlockerPage(
         classNameLower: String,
         combinedTextLower: String,
-        appLabelLower: String = "blocker",
+        appLabelLower: String = "prachir",
         appPkgLower: String = "com.prachir"
     ): Boolean {
         if (!mentionsSelf(combinedTextLower, appLabelLower, appPkgLower)) return false
@@ -609,7 +566,7 @@ object ScopedTamperGuard {
     fun isLauncherPopupTargetingSelf(
         popupTexts: List<String>,
         clickedTextLower: String = "",
-        appLabelLower: String = "blocker",
+        appLabelLower: String = "prachir",
         appPkgLower: String = "com.prachir"
     ): Boolean {
         val joined = popupTexts.joinToString(" ") { it.trim().lowercase() }.trim()
@@ -630,31 +587,38 @@ object ScopedTamperGuard {
         classNameLower: String,
         combinedTextLower: String,
         isDeviceAdminActive: Boolean,
-        appLabelLower: String = "blocker",
+        appLabelLower: String = "prachir",
         appPkgLower: String = "com.prachir"
     ): Boolean {
         val mentions = mentionsSelf(combinedTextLower, appLabelLower, appPkgLower)
         if (!mentions) return false
 
-        val clsMatch = "deviceadminadd" in classNameLower ||
-            "deviceadminsettings" in classNameLower ||
-            "deviceadmin" in classNameLower
-        val textMatch = "deactivate this device admin" in combinedTextLower ||
+        val hasDeactivateControl = "deactivate this device admin" in combinedTextLower ||
             "deactivate this device administrator" in combinedTextLower ||
             "deactivate & uninstall" in combinedTextLower ||
             "remove active admin" in combinedTextLower ||
+            "deactivate admin app" in combinedTextLower ||
+            "নিষ্ক্রিয়" in combinedTextLower ||
+            ("deactivate" in combinedTextLower && ("admin" in combinedTextLower || "cancel" in combinedTextLower || "uninstall" in combinedTextLower))
+
+        // Shared Device Admin list (DeviceAdminSettings) shows multiple apps in one list — allow browsing it;
+        // row clicks/inline toggles are caught by isBlockedDeviceAdminTap().
+        val isListScreen = ("deviceadminsettings" in classNameLower || "adminsettings" in classNameLower ||
+            "device admin apps" in combinedTextLower || "device administrators" in combinedTextLower ||
+            "phone administrators" in combinedTextLower) &&
+            "deviceadminadd" !in classNameLower && !hasDeactivateControl
+        if (isListScreen) return false
+
+        val clsMatch = "deviceadminadd" in classNameLower ||
+            "deviceadmindetail" in classNameLower ||
+            ("deviceadmin" in classNameLower && "deviceadminsettings" !in classNameLower)
+        val textMatch = hasDeactivateControl ||
             "device admin app" in combinedTextLower ||
             "device administrator" in combinedTextLower ||
             "phone administrator" in combinedTextLower ||
-            ("erase all data" in combinedTextLower && "lock the screen" in combinedTextLower) ||
-            ("deactivate" in combinedTextLower && ("admin" in combinedTextLower || "cancel" in combinedTextLower || "uninstall" in combinedTextLower))
+            ("erase all data" in combinedTextLower && "lock the screen" in combinedTextLower)
 
         if (!clsMatch && !textMatch) return false
-
-        val hasDeactivateControl = "deactivate" in combinedTextLower ||
-            "deactivate & uninstall" in combinedTextLower ||
-            "remove active admin" in combinedTextLower ||
-            "নিষ্ক্রিয়" in combinedTextLower
 
         // Allow genuine initial / recovery activation when admin is inactive and no deactivation control exists
         if (!isDeviceAdminActive && "activate" in combinedTextLower && !hasDeactivateControl) {
@@ -666,7 +630,7 @@ object ScopedTamperGuard {
     fun isFinalDestructiveTamperDialog(
         rule: TamperRule,
         combinedLower: String,
-        appLabelLower: String = "blocker",
+        appLabelLower: String = "prachir",
         appPkgLower: String = "com.prachir"
     ): Boolean = when (rule) {
         TamperRule.RULE_C_ACCESSIBILITY ->
@@ -677,7 +641,7 @@ object ScopedTamperGuard {
             mentionsSelf(combinedLower, appLabelLower, appPkgLower) && (
                 "do you want to uninstall" in combinedLower ||
                     "uninstall this app" in combinedLower ||
-                    "uninstall blocker" in combinedLower ||
+                    
                     "uninstall $appLabelLower" in combinedLower ||
                     "আনইনস্টল করতে চান" in combinedLower ||
                     (("uninstall" in combinedLower || "আনইনস্টল" in combinedLower) &&
@@ -704,7 +668,7 @@ object ScopedTamperGuard {
             return TamperDecision.Allow
         }
         val appPkgLower = input.appPackage.trim().lowercase().ifEmpty { "com.prachir" }
-        val appNameLower = input.appLabel.trim().lowercase().ifEmpty { "blocker" }
+        val appNameLower = input.appLabel.trim().lowercase().ifEmpty { "prachir" }
 
         if (evPkg == appPkgLower || rootPkg == appPkgLower) {
             return TamperDecision.Allow
@@ -750,7 +714,8 @@ object ScopedTamperGuard {
                 if (isStopAccessibilityConfirmation(combinedText, appNameLower)) {
                     return TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY)
                 }
-            } else if (input.eventType == EVENT_VIEW_CLICKED &&
+            } else if ((input.eventType == EVENT_VIEW_CLICKED ||
+                    (input.eventType == EVENT_VIEW_FOCUSED && clickedLower.isNotEmpty())) &&
                 (isStopAccessibilityConfirmation(combinedText, appNameLower) ||
                     isBlockedAccessibilityTap(
                         clickedTextLower = clickedLower.ifEmpty { titleLower },
@@ -774,7 +739,8 @@ object ScopedTamperGuard {
 
         // Rule D: Device Admin -> Blocker Lock (mirrors Accessibility Settings across Standard & Device Owner Modes)
         if (inVerifiedSettings || systemStopPrompt) {
-            if (input.eventType == EVENT_VIEW_CLICKED &&
+            if ((input.eventType == EVENT_VIEW_CLICKED ||
+                    (input.eventType == EVENT_VIEW_FOCUSED && clickedLower.isNotEmpty())) &&
                 isBlockedDeviceAdminTap(
                     clickedTextLower = clickedLower.ifEmpty { titleLower },
                     windowContextLower = "$clsLower $titleLower $nodesLower",

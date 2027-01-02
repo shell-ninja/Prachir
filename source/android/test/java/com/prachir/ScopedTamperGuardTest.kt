@@ -20,7 +20,7 @@ class ScopedTamperGuardTest {
                 isDebugBuild = false,
                 isProtectionActive = false,
                 eventPackage = "com.android.settings",
-                windowTitle = "Blocker",
+                windowTitle = "Prachir",
                 nodeText = "App info Uninstall Force stop Clear storage"
             )
         )
@@ -34,7 +34,7 @@ class ScopedTamperGuardTest {
                 isDebugBuild = true,
                 isProtectionActive = true,
                 eventPackage = "com.android.settings",
-                windowTitle = "Blocker",
+                windowTitle = "Prachir",
                 nodeText = "App info Uninstall Force stop Clear storage"
             )
         )
@@ -49,7 +49,7 @@ class ScopedTamperGuardTest {
                 isProtectionActive = true,
                 eventPackage = "com.android.settings",
                 className = "com.android.settings.applications.InstalledAppDetails",
-                windowTitle = "Blocker",
+                windowTitle = "Prachir",
                 nodeText = "Uninstall Force stop Storage & cache"
             )
         )
@@ -63,7 +63,7 @@ class ScopedTamperGuardTest {
                 isDebugBuild = false,
                 isProtectionActive = true,
                 eventPackage = "com.google.android.packageinstaller",
-                nodeText = "Blocker Do you want to uninstall this app? Cancel OK"
+                nodeText = "Prachir Do you want to uninstall this app? Cancel OK"
             )
         )
         assertEquals(TamperDecision.Block(TamperRule.RULE_B_UNINSTALL), res)
@@ -76,7 +76,7 @@ class ScopedTamperGuardTest {
                 isDebugBuild = false,
                 isProtectionActive = true,
                 eventPackage = "com.google.android.packageinstaller",
-                nodeText = "Blocker Do you want to update this app? Cancel Update"
+                nodeText = "Prachir Do you want to update this app? Cancel Update"
             )
         )
         assertFalse(res.isBlocked)
@@ -89,7 +89,7 @@ class ScopedTamperGuardTest {
                 isDebugBuild = false,
                 isProtectionActive = true,
                 eventPackage = "com.android.settings",
-                nodeText = "Blocker Use Blocker Blocker shortcut"
+                nodeText = "Prachir Use Prachir Prachir shortcut"
             )
         )
         assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), detailRes)
@@ -100,8 +100,8 @@ class ScopedTamperGuardTest {
                 isProtectionActive = true,
                 eventPackage = "com.android.settings",
                 eventType = EVENT_VIEW_CLICKED,
-                nodeText = "Accessibility Downloaded apps TalkBack Blocker",
-                clickedText = "Blocker"
+                nodeText = "Accessibility Downloaded apps TalkBack Prachir",
+                clickedText = "Prachir"
             )
         )
         assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), rowClickRes)
@@ -116,7 +116,7 @@ class ScopedTamperGuardTest {
                 isDeviceAdminActive = true,
                 eventPackage = "com.android.settings",
                 className = "com.android.settings.applications.DeviceAdminAdd",
-                nodeText = "Blocker Device admin app Deactivate this device admin app"
+                nodeText = "Prachir Device admin app Deactivate this device admin app"
             )
         )
         assertEquals(TamperDecision.Block(TamperRule.RULE_D_DEVICE_ADMIN), res)
@@ -131,7 +131,7 @@ class ScopedTamperGuardTest {
                 isDeviceAdminActive = false,
                 eventPackage = "com.android.settings",
                 className = "com.android.settings.applications.DeviceAdminAdd",
-                nodeText = "Activate device admin app? Blocker Activate"
+                nodeText = "Activate device admin app? Prachir Activate"
             )
         )
         assertFalse(res.isBlocked)
@@ -170,7 +170,7 @@ class ScopedTamperGuardTest {
                 isProtectionActive = true,
                 isFilteringPaused = true,
                 eventPackage = "com.android.settings",
-                nodeText = "Blocker Force stop Uninstall Storage & cache"
+                nodeText = "Prachir Force stop Uninstall Storage & cache"
             )
         )
         assertEquals(TamperDecision.Block(TamperRule.RULE_A_APP_INFO), appInfo)
@@ -181,7 +181,7 @@ class ScopedTamperGuardTest {
                 isProtectionActive = true,
                 isFilteringPaused = true,
                 eventPackage = "com.google.android.packageinstaller",
-                nodeText = "Blocker Do you want to uninstall this app?"
+                nodeText = "Prachir Do you want to uninstall this app?"
             )
         )
         assertEquals(TamperDecision.Block(TamperRule.RULE_B_UNINSTALL), uninstall)
@@ -192,7 +192,7 @@ class ScopedTamperGuardTest {
                 isProtectionActive = true,
                 isFilteringPaused = true,
                 eventPackage = "com.android.settings",
-                nodeText = "Turning off Blocker Stop"
+                nodeText = "Turning off Prachir Stop"
             )
         )
         assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), a11y)
@@ -218,7 +218,7 @@ class ScopedTamperGuardTest {
                 isProtectionActive = true,
                 isAdbSetupWindowActive = true,
                 eventPackage = "com.android.settings",
-                nodeText = "Blocker Uninstall Force stop"
+                nodeText = "Prachir Uninstall Force stop"
             )
         )
         assertEquals(TamperDecision.Block(TamperRule.RULE_A_APP_INFO), appInfo)
@@ -229,7 +229,7 @@ class ScopedTamperGuardTest {
                 isProtectionActive = true,
                 isAdbSetupWindowActive = true,
                 eventPackage = "com.android.packageinstaller",
-                nodeText = "Do you want to uninstall Blocker?"
+                nodeText = "Do you want to uninstall Prachir?"
             )
         )
         assertEquals(TamperDecision.Block(TamperRule.RULE_B_UNINSTALL), uninstall)
@@ -251,7 +251,7 @@ class ScopedTamperGuardTest {
                 isProtectionActive = true,
                 isAdbSetupWindowActive = true,
                 eventPackage = "com.android.settings",
-                nodeText = "Blocker Use Blocker Blocker shortcut"
+                nodeText = "Prachir Use Prachir Prachir shortcut"
             )
         )
         assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), a11y)
@@ -264,7 +264,7 @@ class ScopedTamperGuardTest {
                 isAdbSetupWindowActive = true,
                 eventPackage = "com.android.settings",
                 className = "com.android.settings.applications.DeviceAdminAdd",
-                nodeText = "Blocker Device admin app Deactivate this device admin app"
+                nodeText = "Prachir Device admin app Deactivate this device admin app"
             )
         )
         assertEquals(TamperDecision.Block(TamperRule.RULE_D_DEVICE_ADMIN), adminDeactivate)
@@ -277,7 +277,7 @@ class ScopedTamperGuardTest {
                 isAdbSetupWindowActive = true,
                 eventPackage = "com.android.settings",
                 className = "com.android.settings.applications.DeviceAdminAdd",
-                nodeText = "Activate device admin app? Blocker Activate"
+                nodeText = "Activate device admin app? Prachir Activate"
             )
         )
         assertFalse(adminReactivate.isBlocked)
@@ -290,7 +290,7 @@ class ScopedTamperGuardTest {
                 isDebugBuild = false,
                 isProtectionActive = true,
                 eventPackage = "com.whatsapp",
-                nodeText = "Try Blocker Uninstall Date & time"
+                nodeText = "Try Prachir Uninstall Date & time"
             )
         )
         assertFalse(whatsapp.isBlocked)
@@ -300,7 +300,7 @@ class ScopedTamperGuardTest {
                 isDebugBuild = false,
                 isProtectionActive = true,
                 eventPackage = "com.facebook.orca",
-                nodeText = "Blocker Uninstall Date & time"
+                nodeText = "Prachir Uninstall Date & time"
             )
         )
         assertFalse(messenger.isBlocked)
@@ -315,7 +315,7 @@ class ScopedTamperGuardTest {
                 isDeviceOwnerLocked = true,
                 eventPackage = "com.android.settings",
                 className = "com.android.settings.applications.InstalledAppDetails",
-                nodeText = "Blocker Uninstall Force stop Storage & cache"
+                nodeText = "Prachir Uninstall Force stop Storage & cache"
             )
         )
         assertEquals(TamperDecision.Block(TamperRule.RULE_A_APP_INFO), appInfo)
@@ -328,7 +328,7 @@ class ScopedTamperGuardTest {
                 isDeviceAdminActive = true,
                 eventPackage = "com.android.settings",
                 className = "com.android.settings.applications.DeviceAdminAdd",
-                nodeText = "Blocker Device admin app Deactivate this device admin app"
+                nodeText = "Prachir Device admin app Deactivate this device admin app"
             )
         )
         assertEquals(TamperDecision.Block(TamperRule.RULE_D_DEVICE_ADMIN), deviceAdmin)
@@ -339,7 +339,7 @@ class ScopedTamperGuardTest {
                 isProtectionActive = true,
                 isDeviceOwnerLocked = true,
                 eventPackage = "com.android.settings",
-                nodeText = "Blocker Use Blocker Blocker shortcut"
+                nodeText = "Prachir Use Prachir Prachir shortcut"
             )
         )
         assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), accessibility)
@@ -372,7 +372,8 @@ class ScopedTamperGuardTest {
         )
         assertFalse(xosDashboard.isBlocked)
 
-        // 2. Top-level Accessibility, Downloaded/Installed Services, Search jump, Blocker detail & Stop dialog -> BLOCKED in Standard & DO & filtering pause
+        // 2. Top-level Accessibility & Downloaded/Installed Services lists stay ALLOWED (so users can manage Prachir/TalkBack),
+        //    while Prachir row clicks/focuses, Prachir detail pages & Stop Prachir dialogs are BLOCKED in Standard & DO & filtering pause
         for (doLocked in listOf(false, true)) {
             val topLevelA11y = ScopedTamperGuard.evaluate(
                 TamperEvalInput(
@@ -385,7 +386,7 @@ class ScopedTamperGuardTest {
                     nodeText = "Downloaded apps Screen readers Color and motion Interaction controls"
                 )
             )
-            assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), topLevelA11y)
+            assertEquals(TamperDecision.Allow, topLevelA11y)
 
             val downloadedServices = ScopedTamperGuard.evaluate(
                 TamperEvalInput(
@@ -395,37 +396,37 @@ class ScopedTamperGuardTest {
                     eventPackage = "com.android.settings",
                     className = "com.android.settings.SubSettings",
                     windowTitle = "Downloaded apps",
-                    nodeText = "TalkBack Select to Speak Accessibility services Blocker"
+                    nodeText = "TalkBack Select to Speak Accessibility services Blocker Prachir"
                 )
             )
-            assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), downloadedServices)
+            assertEquals(TamperDecision.Allow, downloadedServices)
 
-            val installedServices = ScopedTamperGuard.evaluate(
+            val legacyBlockerA11yDetail = ScopedTamperGuard.evaluate(
+                TamperEvalInput(
+                    isDebugBuild = false,
+                    isProtectionActive = true,
+                    isDeviceOwnerLocked = doLocked,
+                    eventPackage = "com.android.settings",
+                    className = "com.android.settings.accessibility.ToggleAccessibilityServicePreferenceFragment",
+                    nodeText = "Blocker Use Blocker Blocker shortcut"
+                )
+            )
+            assertEquals(TamperDecision.Allow, legacyBlockerA11yDetail)
+
+            val prachirRowFocus = ScopedTamperGuard.evaluate(
                 TamperEvalInput(
                     isDebugBuild = false,
                     isProtectionActive = true,
                     isDeviceOwnerLocked = doLocked,
                     eventPackage = "com.transsion.settings",
+                    eventType = ScopedTamperGuard.EVENT_VIEW_FOCUSED,
                     className = "com.android.settings.SubSettings",
                     windowTitle = "Installed services",
-                    nodeText = "Accessibility services Blocker"
+                    nodeText = "Accessibility services Blocker Prachir",
+                    clickedText = "Prachir"
                 )
             )
-            assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), installedServices)
-
-            val searchJump = ScopedTamperGuard.evaluate(
-                TamperEvalInput(
-                    isDebugBuild = false,
-                    isProtectionActive = true,
-                    isDeviceOwnerLocked = doLocked,
-                    isFilteringPaused = true,
-                    eventPackage = "com.google.android.settings.intelligence",
-                    className = "com.android.settings.SubSettings",
-                    windowTitle = "Accessibility",
-                    nodeText = "Downloaded apps TalkBack Screen readers"
-                )
-            )
-            assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), searchJump)
+            assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), prachirRowFocus)
 
             val blockerDetail = ScopedTamperGuard.evaluate(
                 TamperEvalInput(
@@ -434,7 +435,7 @@ class ScopedTamperGuardTest {
                     isDeviceOwnerLocked = doLocked,
                     eventPackage = "com.android.settings",
                     className = "com.android.settings.accessibility.ToggleAccessibilityServicePreferenceFragment",
-                    nodeText = "Blocker Use Blocker Blocker shortcut"
+                    nodeText = "Prachir Use Prachir Prachir shortcut"
                 )
             )
             assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), blockerDetail)
@@ -445,7 +446,7 @@ class ScopedTamperGuardTest {
                     isProtectionActive = true,
                     isDeviceOwnerLocked = doLocked,
                     eventPackage = "com.android.settings",
-                    nodeText = "Stop Blocker? Tapping Stop will turn off Blocker Stop Cancel"
+                    nodeText = "Stop Prachir? Tapping Stop will turn off Prachir Stop Cancel"
                 )
             )
             assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), stopDialog)
@@ -459,7 +460,7 @@ class ScopedTamperGuardTest {
                 eventPackage = "com.android.settings",
                 className = "com.android.settings.accessibility.AccessibilitySettings",
                 windowTitle = "Accessibility",
-                nodeText = "Downloaded apps Blocker Use Blocker"
+                nodeText = "Downloaded apps Prachir Use Prachir"
             )
         )
         assertFalse(setupOffA11y.isBlocked)

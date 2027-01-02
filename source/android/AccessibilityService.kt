@@ -519,16 +519,8 @@ class BlockerAccessibilityService : AccessibilityService() {
         // Activity class fragments of the Device admin screens (list and "Deactivate & uninstall" page)
         private val DEVICE_ADMIN_CLASS_HINTS = listOf("deviceadmin")
         // Phrases that used to ship as blocked keywords. Ignored even if an older saved list still contains them.
-        private val RETIRED_KEYWORDS = setOf(
-            "usb debugging",
-            "wireless debugging",
-            "wireless adb",
-            "usb debug",
-            "wireless debug",
-            "oem unlocking",
-            "oem unlock",
-            "bare"
-        )
+        private val RETIRED_KEYWORDS: Set<String>
+            get() = com.prachir.data.EncryptedBlocklistLoader.RETIRED_KEYWORDS
         // Activity / fragment class-name fragments that announce "this window is an App Info screen"
         private val APP_INFO_CLASS_HINTS = listOf("appinfo", "installedapp", "appdetail", "applicationdetail", "applicationsdetail")
         private const val APP_INFO_FAST_TICK_MS = 15L      // scan cadence right after a window opens
@@ -705,7 +697,7 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     // App Info guard state. Scanning runs on its own thread so it never queues behind the main-thread
     // handlers (which can spend 100+ ms walking Settings trees); everything shared is @Volatile or locked.
-    @Volatile private var appLabel: String = "Blocker"   // what Settings shows as the app's name
+    @Volatile private var appLabel: String = "Prachir"   // what Settings shows as the app's name
     @Volatile private var appVersionName: String = ""    // what Settings shows as the app's version
     @Volatile private var lastAppInfoKick = 0L
     @Volatile private var lastHideKick = 0L
@@ -1021,7 +1013,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             val nodeTextPreview = StringBuilder()
             collectText(node, nodeTextPreview, 0, intArrayOf(60))
             val nTxt = nodeTextPreview.toString().lowercase()
-            val appNameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
+            val appNameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "prachir"
             val isThirdPartyUninstaller = !isSettingsPkg(nPkg) && !isInstallerPkg(nPkg) && nPkg != "android" &&
                 nPkg != "com.android.systemui" && nPkg != packageName &&
                 !isBrowserForScanning(nPkg) && !isLauncherPkg(nPkg) &&
@@ -1324,9 +1316,9 @@ class BlockerAccessibilityService : AccessibilityService() {
 
         // Device Admin Detail / Deactivation Screen:
         if (isDeviceAdminDetailScreen(root, cls, t)) {
-            val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
-            val isOurAppDetail = matchesSelfIdentity(t) || "blocker" in t || "prachir" in t ||
-                "com.blocker" in t || "com.prachir" in t || "ব্লকার" in t || "প্রাচীর" in t ||
+            val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "prachir"
+            val isOurAppDetail = matchesSelfIdentity(t) || "prachir" in t ||
+                "com.prachir" in t || "প্রাচীর" in t ||
                 (nameLower.isNotEmpty() && nameLower in t)
             if (!isOurAppDetail) {
                 return // Another app's admin: ALLOW 100%
@@ -1355,10 +1347,10 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
 
         // Blocker-specific: check if screen is Blocker's App Info, Storage, or Settings
-        val nameLowerForPoll = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
-        val isOurApp = matchesSelfIdentity(t) || "blocker" in t || "prachir" in t ||
-            packageName.lowercase() in t || "com.blocker" in t || "com.prachir" in t ||
-            "ব্লকার" in t || "প্রাচীর" in t || (nameLowerForPoll.isNotEmpty() && nameLowerForPoll in t)
+        val nameLowerForPoll = if (appLabel.isNotBlank()) appLabel.lowercase() else "prachir"
+        val isOurApp = matchesSelfIdentity(t) || "prachir" in t ||
+            packageName.lowercase() in t || "com.prachir" in t ||
+            "প্রাচীর" in t || (nameLowerForPoll.isNotEmpty() && nameLowerForPoll in t)
 
         // Blocker-specific: kick the instant ANY settings screen mentions our app with destructive actions,
         // EXCEPT legitimate permission grant screens (DND access, unknown apps, usage access, battery optimization).
@@ -1396,9 +1388,11 @@ class BlockerAccessibilityService : AccessibilityService() {
         val storageRisk = STORAGE_SCREEN_TITLES.any { it in t } ||
             "clear storage" in t || "clear data" in t || "clear cache" in t ||
             "delete app data" in t || "manage space" in t || "storage & cache" in t
+        if (!isOurApp && ("blocker" in t || "com.blocker" in t || "force stop" in t || "uninstall" in t)) {
+            viewingBlockerSettingsUntil = 0L
+        }
         if (storageRisk) {
-            // Always block if Blocker content is detected on a storage screen
-            if (nowTs2 < viewingBlockerSettingsUntil) {
+            if (isOurApp || (nowTs2 < viewingBlockerSettingsUntil && "blocker" !in t && "com.blocker" !in t)) {
                 viewingBlockerSettingsUntil = nowTs2 + 30_000L
                 autoCancelDialog(root)
                 if (isActualSettingsPkg(rootPkg)) {
@@ -1470,7 +1464,13 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     private val appLimitWatchdog = object : Runnable {
         override fun run() {
+            var reschedule = false
             try {
+                val pm = powerManager ?: (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.also {
+                    powerManager = it
+                }
+                if (pm?.isInteractive == false || !isScreenInteractive) return
+                reschedule = true
                 val pkg = currentFgPkg
                 if (!com.prachir.engine.tamper.AccessibilityPauseState.isPausedNow(this@BlockerAccessibilityService) &&
                     pkg != null && pkg != packageName && pkg !in neverBlock &&
@@ -1482,16 +1482,23 @@ class BlockerAccessibilityService : AccessibilityService() {
             } catch (t: Throwable) {
                 Log.e(TAG, "Error in appLimitWatchdog", t)
             } finally {
-                main.postDelayed(this, 5000L)
+                if (reschedule) {
+                    main.removeCallbacks(this)
+                    main.postDelayed(this, 5000L)
+                }
             }
         }
     }
 
     private val appBlockWatchdog = object : Runnable {
         override fun run() {
+            var reschedule = false
             try {
-                val pm = powerManager ?: (getSystemService(Context.POWER_SERVICE) as? PowerManager)
+                val pm = powerManager ?: (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.also {
+                    powerManager = it
+                }
                 if (pm?.isInteractive == false || !isScreenInteractive) return
+                reschedule = true
 
                 val nowElapsed = SystemClock.elapsedRealtime()
                 if (nowElapsed - lastEventProcessedElapsedMs < 300L || isScanningAtomic.get()) {
@@ -1502,25 +1509,31 @@ class BlockerAccessibilityService : AccessibilityService() {
                     !com.prachir.engine.tamper.AccessibilityPauseState.isPausedNow(this@BlockerAccessibilityService)
                 ) {
                     val root = runCatching { rootInActiveWindow }.getOrNull()
-                    val rootPkg = root?.packageName?.toString()
-                    val activePkg = if (!rootPkg.isNullOrEmpty()) rootPkg else getActiveApplicationPackage() ?: currentFgPkg
-                    if (activePkg != null && activePkg in apps && !isEssentialSystemOrNavigationPackage(activePkg, labelOf(activePkg)) && !SystemExemptions.isNeverBlockPackage(this@BlockerAccessibilityService, activePkg)) {
-                        hit(
-                            "apps",
-                            getFearAllahHeading(),
-                            formatBlockedAppBody(activePkg),
-                            getFearAllahSubheading(),
-                            activePkg,
-                            getAstaghfirullahButton(),
-                            BlockReason(BlockCategory.BLOCKED_APP, labelOf(activePkg))
-                        )
+                    try {
+                        val rootPkg = root?.packageName?.toString()
+                        val activePkg = if (!rootPkg.isNullOrEmpty()) rootPkg else getActiveApplicationPackage() ?: currentFgPkg
+                        if (activePkg != null && activePkg in apps && !isEssentialSystemOrNavigationPackage(activePkg, labelOf(activePkg)) && !SystemExemptions.isNeverBlockPackage(this@BlockerAccessibilityService, activePkg)) {
+                            hit(
+                                "apps",
+                                getFearAllahHeading(),
+                                formatBlockedAppBody(activePkg),
+                                getFearAllahSubheading(),
+                                activePkg,
+                                getAstaghfirullahButton(),
+                                BlockReason(BlockCategory.BLOCKED_APP, labelOf(activePkg))
+                            )
+                        }
+                    } finally {
+                        recycleNode(root)
                     }
-                    recycleNode(root)
                 }
             } catch (t: Throwable) {
                 Log.e(TAG, "Error in appBlockWatchdog", t)
             } finally {
-                main.postDelayed(this, 350L)
+                if (reschedule) {
+                    main.removeCallbacks(this)
+                    main.postDelayed(this, 350L)
+                }
             }
         }
     }
@@ -1586,7 +1599,8 @@ class BlockerAccessibilityService : AccessibilityService() {
                     !changedPkg.isNullOrEmpty() &&
                     ProtectionStateCache.isProtectionActiveNow(svc) &&
                     DeviceOwnerController.isDeviceOwner(svc) &&
-                    com.prachir.data.AdultAppBlockEngine.isPackageBlocked(svc, changedPkg)
+                    (changedPkg in BlockerStore.set(svc, "apps") ||
+                        com.prachir.data.AdultAppBlockEngine.isPackageBlocked(svc, changedPkg))
                 ) {
                     DeviceOwnerController.syncBlockedPackages(svc, setOf(changedPkg), suspend = true)
                 }
@@ -1618,6 +1632,10 @@ class BlockerAccessibilityService : AccessibilityService() {
                 Intent.ACTION_SCREEN_ON -> {
                     isScreenInteractive = true
                     fgStartTime = SystemClock.elapsedRealtime()
+                    main.removeCallbacks(appLimitWatchdog)
+                    main.removeCallbacks(appBlockWatchdog)
+                    main.post(appLimitWatchdog)
+                    main.post(appBlockWatchdog)
                 }
                 Intent.ACTION_USER_UNLOCKED -> {
                     isScreenInteractive = true
@@ -1950,6 +1968,8 @@ class BlockerAccessibilityService : AccessibilityService() {
                     it.evaluateNow(fromStartupOrUnlock = true)
                 }
                 enforceAdbOff(notify = false, forceWrite = true)
+                main.removeCallbacks(appLimitWatchdog)
+                main.removeCallbacks(appBlockWatchdog)
                 main.post(appLimitWatchdog)
                 main.post(appBlockWatchdog)
                 if (pendingA11yReturn != null) {
@@ -2241,7 +2261,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun isBlockerDeviceAdminDetail(root: AccessibilityNodeInfo?, ev: AccessibilityEvent?, text: String = ""): Boolean {
-        val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
+        val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "prachir"
         val sb = StringBuilder(text.lowercase())
         if (ev != null) {
             for (t in ev.text) sb.append(' ').append(t)
@@ -2251,8 +2271,8 @@ class BlockerAccessibilityService : AccessibilityService() {
             collectText(root, sb, 0, intArrayOf(150))
         }
         val t = sb.toString().lowercase()
-        return matchesSelfIdentity(t) || "blocker" in t || "prachir" in t ||
-            "com.blocker" in t || "com.prachir" in t || "ব্লকার" in t || "প্রাচীর" in t ||
+        return matchesSelfIdentity(t) || "prachir" in t ||
+            "com.prachir" in t || "প্রাচীর" in t ||
             (nameLower.isNotEmpty() && nameLower in t)
     }
 
@@ -2405,9 +2425,8 @@ class BlockerAccessibilityService : AccessibilityService() {
     private fun isBlockerNotificationAccessDetailScreen(packageName: String, className: String, allScreenText: String): Boolean {
         if (!isNotificationAccessScreen(packageName, className, allScreenText)) return false
         val t = allScreenText.lowercase()
-        val hasBlocker = matchesSelfIdentity(t) || t.contains("blocker") || t.contains("prachir") ||
-            t.contains("com.blocker") || t.contains("com.prachir") ||
-            t.contains("ব্লকার") || t.contains("প্রাচীর")
+        val hasBlocker = matchesSelfIdentity(t) || t.contains("prachir") ||
+            t.contains("com.prachir") || t.contains("প্রাচীর")
         val isDetailAction = t.contains("allow notification access") ||
             t.contains("turn off") ||
             t.contains("read notifications") ||
@@ -2457,10 +2476,9 @@ class BlockerAccessibilityService : AccessibilityService() {
 
         if (ev?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
             val rowText = (ev.text.joinToString(" ") + " " + (ev.contentDescription ?: "")).trim().lowercase()
-            val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
-            val clickedSelf = matchesSelfIdentity(rowText) || "blocker" in rowText || "prachir" in rowText ||
-                "com.blocker" in rowText || "com.prachir" in rowText ||
-                "ব্লকার" in rowText || "প্রাচীর" in rowText ||
+            val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "prachir"
+            val clickedSelf = matchesSelfIdentity(rowText) || "prachir" in rowText ||
+                "com.prachir" in rowText || "প্রাচীর" in rowText ||
                 (nameLower.isNotEmpty() && nameLower in rowText)
             if (clickedSelf) {
                 return true to false
@@ -3201,7 +3219,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         // Main Accessibility header with "accessibility" as title:
         val isA11yHeader = "accessibility" in fullText || "অ্যাক্সেসিবিলিটি" in fullText
         val isStopDialog = fullText.contains("stop") || fullText.contains("turn off") || fullText.contains("বন্ধ")
-        val isToggleScreen = fullText.contains("use blocker") || fullText.contains("use prachir") ||
+        val isToggleScreen = fullText.contains("use prachir") ||
             (fullText.contains("use service") && !hasOtherServices)
 
         if (isA11yHeader && !isStopDialog && !isToggleScreen) {
@@ -3230,14 +3248,14 @@ class BlockerAccessibilityService : AccessibilityService() {
         // Device Admin setup or other unrelated settings must never be misclassified as Blocker A11y
         if ("device admin" in fullText || "device administrator" in fullText || "admin app" in fullText) return false
 
-        val name = if (appLabel.isNotEmpty()) appLabel.lowercase() else "blocker"
-        val hasAppName = name in fullText || "prachir" in fullText || "blocker" in fullText ||
-            "প্রাচীর" in fullText || "ব্লকার" in fullText || packageName.lowercase() in fullText
+        val name = if (appLabel.isNotEmpty()) appLabel.lowercase() else "prachir"
+        val hasAppName = name in fullText || "prachir" in fullText ||
+            "প্রাচীর" in fullText || packageName.lowercase() in fullText
 
-        // 1. Accessibility stop/disable confirmation dialog specifically targeting Prachir / Blocker
-        val isStopDialog = (fullText.contains("stop $name") || fullText.contains("stop blocker") || fullText.contains("stop prachir") ||
-            fullText.contains("turn off $name") || fullText.contains("turn off blocker") || fullText.contains("turn off prachir") ||
-            fullText.contains("turning off $name") || fullText.contains("turning off blocker") || fullText.contains("turning off prachir") ||
+        // 1. Accessibility stop/disable confirmation dialog specifically targeting Prachir
+        val isStopDialog = (fullText.contains("stop $name") || fullText.contains("stop prachir") ||
+            fullText.contains("turn off $name") || fullText.contains("turn off prachir") ||
+            fullText.contains("turning off $name") || fullText.contains("turning off prachir") ||
             (fullText.contains("stop") && (fullText.contains("service") || fullText.contains("accessibility")) && hasAppName) ||
             (fullText.contains("turn off") && (fullText.contains("service") || fullText.contains("accessibility")) && hasAppName) ||
             (fullText.contains("disable") && (fullText.contains("service") || fullText.contains("accessibility")) && hasAppName) ||
@@ -3249,12 +3267,10 @@ class BlockerAccessibilityService : AccessibilityService() {
 
         // 2. Specific toggle text on Page 2:
         val hasToggleText = fullText.contains("use $name") ||
-            fullText.contains("use blocker") ||
             fullText.contains("use prachir") ||
             fullText.contains("$name shortcut") ||
-            fullText.contains("blocker shortcut") ||
             fullText.contains("prachir shortcut") ||
-            fullText.contains("ব্যবহার করুন") ||
+            fullText.contains("প্রাচীর ব্যবহার") ||
             (fullText.contains("use service") && hasAppName)
 
         // 3. Android framework fragment class hints
@@ -3306,7 +3322,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         } else {
             collectPriorityWindowText(root, maxNodes = 160).lowercase()
         }
-        val appNameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
+        val appNameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "prachir"
         if (isSystemPrompt && !inSettings) {
             return ScopedTamperGuard.isStopAccessibilityConfirmation("$titleLower $nodeTextLower", appNameLower)
         }
@@ -3400,7 +3416,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         ) {
             return false
         }
-        val matchesSettings = isSettingsPkg(p) || isActualSettingsPkg(p) || lower.contains("settings")
+        val matchesSettings = isSettingsPkg(p) || isActualSettingsPkg(p)
         if (!matchesSettings) return false
         if (!ScopedTamperGuard.isVerifiedSettingsPackage(lower) && isInstallOrUpdateDialog(ev, root)) {
             return false
@@ -3409,6 +3425,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun reloadKey(key: String?) {
+        rulesEpoch++
         if (key == null) {
             reload()
             return
@@ -4360,7 +4377,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             }
 
             val rootText = collectPriorityWindowText(activeRoot, maxNodes = 160).lowercase()
-            val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
+            val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "prachir"
             val mentionsSelf = "blocker" in rootText || "prachir" in rootText ||
                 packageName.lowercase() in rootText || "ব্লকার" in rootText || nameLower in rootText
 
@@ -4542,26 +4559,19 @@ class BlockerAccessibilityService : AccessibilityService() {
             )
             if (!isTamperHost) return false
 
-            val appNameLower = appLabel.ifBlank { "blocker" }.lowercase()
+            val appNameLower = appLabel.ifBlank { "prachir" }.lowercase()
             val adminActive = isOurAdminActive()
             val checkPkg = if (ScopedTamperGuard.isVerifiedSettingsPackage(rootPkgLower)) rootPkgLower else evPkgLower
 
-            val clickedText = if (ev.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
-                val cb = StringBuilder(textSnap)
-                val src = ev.source
-                if (src != null) {
-                    try {
-                        val sCls = src.safeClassName()?.toString().orEmpty().lowercase()
-                        val scrollable = runCatching { src.isScrollable }.getOrDefault(false) ||
-                            "recyclerview" in sCls || "listview" in sCls || "scrollview" in sCls
-                        if (!scrollable) {
-                            collectText(src, cb, 0, intArrayOf(12))
-                        }
-                    } finally {
-                        recycleNode(src)
-                    }
+            val clickedText = if (ev.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
+                ev.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED
+            ) {
+                val rowSnap = collectInteractedRowText(runCatching { ev.source }.getOrNull())
+                if (ev.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED) {
+                    rowSnap.ifBlank { textSnap }
+                } else {
+                    "$textSnap $rowSnap".trim()
                 }
-                cb.toString()
             } else ""
 
             val rootCls = runCatching { rootNow?.className?.toString().orEmpty() }.getOrDefault("")
@@ -4569,7 +4579,9 @@ class BlockerAccessibilityService : AccessibilityService() {
             val rootClsLower = rootCls.lowercase()
 
             // Layer 1: 0 ms Tap-Level Pre-Emption inside Settings before fragment transitions complete
-            if (ev.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            if (ev.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
+                (ev.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED && clickedText.isNotBlank())
+            ) {
                 val clickedLower = clickedText.lowercase()
                 val quickContextLower = "$evClsLower $rootClsLower ${textSnap.lowercase()}"
                 val isStopTap = ScopedTamperGuard.isStopAccessibilityConfirmation(clickedLower, appNameLower) ||
@@ -4617,7 +4629,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                         } else if (isAppInfoTap) {
                             true
                         } else {
-                            "use blocker" in clickedLower || "use $appNameLower" in clickedLower ||
+                            "use prachir" in clickedLower || "use $appNameLower" in clickedLower ||
                                 "toggleaccessibilityservice" in rootClsLower || "toggleaccessibilityservice" in evClsLower ||
                                 "accessibilitydetails" in rootClsLower || "accessibilitydetails" in evClsLower ||
                                 "togglefeaturepreferencefragment" in rootClsLower || "togglefeaturepreferencefragment" in evClsLower
@@ -4674,7 +4686,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                     nodeText = rootText,
                     clickedText = clickedText,
                     appPackage = packageName,
-                    appLabel = appLabel.ifBlank { "Blocker" }
+                    appLabel = appLabel.ifBlank { "Prachir" }
                 )
             )
             if (decision is ScopedTamperGuard.TamperDecision.Block) {
@@ -4716,8 +4728,8 @@ class BlockerAccessibilityService : AccessibilityService() {
                     val isDetail = if (isAdminRule || isAppInfoOrUninstallRule) {
                         true
                     } else {
-                        "use blocker" in combinedLower || "use $appNameLower" in combinedLower ||
-                            "ব্লকার ব্যবহার" in combinedLower ||
+                        "use prachir" in combinedLower || "use $appNameLower" in combinedLower ||
+                            "প্রাচীর ব্যবহার" in combinedLower ||
                             "toggleaccessibilityservice" in rootClsLower || "toggleaccessibilityservice" in evClsLower ||
                             "accessibilitydetails" in rootClsLower || "accessibilitydetails" in evClsLower ||
                             "togglefeaturepreferencefragment" in rootClsLower || "togglefeaturepreferencefragment" in evClsLower ||
@@ -5364,9 +5376,22 @@ class BlockerAccessibilityService : AccessibilityService() {
                 return
             }
 
+            // Clear stale tracked settings class immediately when active root left Settings
+            val activeRootIsNonSettingsOverlayTarget = !activeRootPkg.isNullOrBlank() &&
+                !isSettingsPkg(activeRootPkg) &&
+                activeRootPkg != "android" &&
+                activeRootPkg != "com.android.systemui" &&
+                !isLauncherPkg(activeRootPkg)
+            if (activeRootIsNonSettingsOverlayTarget) {
+                lastSettingsWindowClass = ""
+            }
+            val isTransientOemOverlayOverForegroundApp = activeRootIsNonSettingsOverlayTarget &&
+                OemPackageResolver.isOemSecurityOverlayHostPure(pkg) &&
+                activeRootPkg != pkg
+
             // LAYER 1 ZERO-RACE ANTI-TAMPER FAST-PATH:
             // Skipped when Device Owner is active (mute buttons in-place instead).
-            if (!DeviceOwnerController.isDeviceOwner(this)) {
+            if (!DeviceOwnerController.isDeviceOwner(this) && !isTransientOemOverlayOverForegroundApp) {
                 if (isSettingsPkg(pkg) || pkg == "android" || pkg == "com.android.systemui") {
                     if (handleZeroRaceSettingsFastPath(ev, pkg)) {
                         return
@@ -5674,7 +5699,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             // ── 0. Accessibility Settings Full-Page Block ────────────────────────
             val rootNow = rootInActiveWindow ?: ev.source
             if (isBlockedAccessibilityScreen(rootNow, ev, winTitle) || isBlockerAccessibilityDetailsScreen(rootNow, ev)) {
-                val appLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
+                val appLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "prachir"
                 val stopDlg = ScopedTamperGuard.isStopAccessibilityConfirmation(winTitle, appLower)
                 kickFromA11yDetails(stopDlg, settingsPkg = pkg)
                 return
@@ -5704,7 +5729,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             }
 
             // ── 3. App Info screen: detect by title OR root-window scan ─────────────
-            val appLabelName = if (appLabel.isNotEmpty()) appLabel else "Blocker"
+            val appLabelName = if (appLabel.isNotEmpty()) appLabel else "Prachir"
             val titleMatchesBlocker = isAppNameText(winTitle, appLabelName, appVersionName) ||
                 ev.text.any { t -> t != null && isAppNameText(t.toString(), appLabelName, appVersionName) }
 
@@ -5714,7 +5739,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                 val sb = StringBuilder()
                 collectText(rootForScan, sb, 0, intArrayOf(300))
                 val txt = sb.toString().lowercase()
-                val isOurApp = "blocker" in txt || packageName.lowercase() in txt
+                val isOurApp = matchesSelfIdentity(txt) || "prachir" in txt || "প্রাচীর" in txt || packageName.lowercase() in txt
                 val isDevAdmin = isDeviceAdminScreenOrSetup(rootForScan, rootCls, txt) || isDeviceAdminListScreen(rootForScan, rootCls, txt)
                 if (isOurApp && !isDevAdmin) {
                     if (!isLegitimatePermissionScreen(rootForScan, txt) && !isInstallOrUpdateDialog(ev, rootForScan)) {
@@ -5832,7 +5857,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             !isFilteringPaused && !browserAlreadyChecked && browserPkg != null -> {
                 if (checkBrowserFast(browserPkg, ev)) return
             }
-            isSettingsPkg(pkg) -> {
+            isSettingsPkg(pkg) && !isTransientOemOverlayOverForegroundApp -> {
                 startSettingsPoll()   // start continuous 200-ms guard whenever we enter settings
                 checkSettings(ev)
                 return
@@ -6141,7 +6166,25 @@ class BlockerAccessibilityService : AccessibilityService() {
     private var lastFallbackScanElapsedMs = 0L
     private var lastBrowserBlockElapsedMs = 0L
     private var lastBrowserBlockPkg: String = ""
-    private val reusableCharBuffer = CharArray(4096)
+    private val threadLocalCharBuffer = ThreadLocal.withInitial { CharArray(MAX_SCAN_CHARS) }
+    private val threadLocalScanSb = ThreadLocal.withInitial { StringBuilder(2048) }
+    private fun getScanCharBuffer(): CharArray = threadLocalCharBuffer.get()!!
+
+    @Volatile private var rulesEpoch = 0
+    @Volatile private var lastCleanScreenPkg = ""
+    @Volatile private var lastCleanScreenSig = 0L
+    @Volatile private var lastCleanScreenTs = 0L
+    @Volatile private var lastCleanRulesEpoch = -1
+
+    private fun computeCharSeqSignature(seq: CharSequence): Long {
+        var h = 1125899906842597L
+        val len = seq.length
+        h = h * 31L + len
+        for (i in 0 until len) {
+            h = h * 31L + seq[i].code
+        }
+        return h
+    }
 
     @Suppress("UNUSED_PARAMETER")
     private fun checkIncognitoFast(pkg: String): Boolean = false
@@ -6552,11 +6595,12 @@ class BlockerAccessibilityService : AccessibilityService() {
                 val combined = visibleText.toString()
                 val lower = combined.lowercase()
                 if (NativeBlockerBridge.isEngineReady()) {
-                    val len = minOf(combined.length, reusableCharBuffer.size)
+                    val buf = getScanCharBuffer()
+                    val len = minOf(combined.length, buf.size)
                     for (i in 0 until len) {
-                        reusableCharBuffer[i] = combined[i]
+                        buf[i] = combined[i]
                     }
-                    val matchedRule = NativeBlockerBridge.matchTextRule(reusableCharBuffer, len)
+                    val matchedRule = NativeBlockerBridge.matchTextRule(buf, len)
                     if (matchedRule != null && !isMatchShieldedByWhitelist(lower, matchedRule)) {
                         val reason = BlockReason(BlockCategory.KEYWORD, matchedRule)
                         redirectBrowser(
@@ -6619,9 +6663,10 @@ class BlockerAccessibilityService : AccessibilityService() {
             return false
         }
 
-        val len = minOf(str.length, reusableCharBuffer.size)
+        val buf = getScanCharBuffer()
+        val len = minOf(str.length, buf.size)
         for (i in 0 until len) {
-            reusableCharBuffer[i] = str[i]
+            buf[i] = str[i]
         }
 
         if (enforceSafeSearchGuard) {
@@ -6688,7 +6733,7 @@ class BlockerAccessibilityService : AccessibilityService() {
 
         // C++ Zero-Heap mmap engine check (custom user rules)
         if (NativeBlockerBridge.isEngineReady()) {
-            val matchedRule = NativeBlockerBridge.matchUrlRule(reusableCharBuffer, len)
+            val matchedRule = NativeBlockerBridge.matchUrlRule(buf, len)
             if (matchedRule != null) {
                 val lowerRule = matchedRule.lowercase()
                 val isKw = keywords.contains(lowerRule) ||
@@ -6797,16 +6842,26 @@ class BlockerAccessibilityService : AccessibilityService() {
         isScanningAtomic.set(true)
 
         try {
-            val sb = StringBuilder()
+            val sb = threadLocalScanSb.get()!!.apply { setLength(0) }
             collectText(root, sb, 0, intArrayOf(100))
             if (sb.isEmpty()) return
 
+            val sig = computeCharSeqSignature(sb)
+            if (pkg == lastCleanScreenPkg &&
+                sig == lastCleanScreenSig &&
+                (now - lastCleanScreenTs) < 1500L &&
+                rulesEpoch == lastCleanRulesEpoch
+            ) {
+                return
+            }
+
             if (NativeBlockerBridge.isEngineReady()) {
-                val len = minOf(sb.length, reusableCharBuffer.size)
+                val buf = getScanCharBuffer()
+                val len = minOf(sb.length, buf.size)
                 for (i in 0 until len) {
-                    reusableCharBuffer[i] = sb[i]
+                    buf[i] = sb[i]
                 }
-                val matchedRule = NativeBlockerBridge.matchTextRule(reusableCharBuffer, len)
+                val matchedRule = NativeBlockerBridge.matchTextRule(buf, len)
                 if (matchedRule != null) {
                     val fullText = sb.toString().lowercase()
                     if (!isMatchShieldedByWhitelist(fullText, matchedRule)) {
@@ -6816,8 +6871,16 @@ class BlockerAccessibilityService : AccessibilityService() {
                 }
             }
 
-            val kw = wholeWordHit(sb.toString().lowercase()) ?: return
-            screenHit(pkg, kw)
+            val fullLower = sb.toString().lowercase()
+            val kw = wholeWordHit(fullLower)
+            if (kw != null) {
+                screenHit(pkg, kw)
+                return
+            }
+            lastCleanScreenPkg = pkg
+            lastCleanScreenSig = sig
+            lastCleanScreenTs = now
+            lastCleanRulesEpoch = rulesEpoch
         } finally {
             isScanningAtomic.set(false)
             recycleNode(root)
@@ -6900,7 +6963,7 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     private fun labelOf(pkg: String): String = runCatching {
         packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
-    }.getOrDefault(pkg)
+    }.getOrElse { com.prachir.data.PopularAppCatalog.findLabel(pkg) ?: pkg }
 
     // ---------- Settings shield ----------
 
@@ -7352,7 +7415,7 @@ class BlockerAccessibilityService : AccessibilityService() {
 
         // 0. Accessibility Settings (all pages + Stop Blocker confirmation dialog)
         if (isBlockedAccessibilityScreen(root, ev, t) || isBlockerAccessibilityDetailsScreen(root, ev, t)) {
-            val appLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
+            val appLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "prachir"
             kickFromA11yDetails(ScopedTamperGuard.isStopAccessibilityConfirmation(t, appLower), settingsPkg = pkg)
             return true
         }
@@ -7469,26 +7532,15 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
 
         if (shieldOn && isOurAdminActive() && !isLegitimatePermissionScreen(root, evText)) {
-            if (cls in DEVICE_ADMIN_LIST_CLASSES) {
+            val isAdminList = isDeviceAdminListScreen(root, cls, evText)
+            val isAdminDetail = !isAdminList && isDeviceAdminDetailScreen(root, cls, evText)
+            if (isAdminDetail && isBlockerDeviceAdminDetail(root, ev, evText) && isExplicitDeviceAdminDeactivation(root, evText)) {
                 viewingBlockerSettingsUntil = System.currentTimeMillis() + 30_000L
                 autoCancelDialog(root)
-                lockOutOfSettings()
-                return
-            }
-            if (cls in DEVICE_ADMIN_DETAIL_CLASSES ||
-                cls.contains("DeviceAdminAdd", ignoreCase = true) ||
-                cls.contains("DeviceAdmin", ignoreCase = true)) {
-                viewingBlockerSettingsUntil = System.currentTimeMillis() + 30_000L
-                autoCancelDialog(root)
-                lockOutOfSettings()
+                lockOutOfSettings("Device Admin deactivation is locked while Protection Mode is active.")
                 return
             }
 
-            // Generic uninstall-confirmation dialog, independent of exact class/package: catches
-            // "Do you want to uninstall this app?" whether it names Blocker explicitly or not, as long
-            // as we recently saw Blocker-specific admin/app-info content (viewingBlockerSettingsUntil).
-            // This is what actually catches the follow-up install-confirmation screen that appears
-            // right after the device-admin "disable and uninstall" step.
             run {
                 val evTextNow = ev.text.joinToString(" ").lowercase()
                 val quickSb = StringBuilder()
@@ -7496,12 +7548,18 @@ class BlockerAccessibilityService : AccessibilityService() {
                 val quickT = "${quickSb.toString().lowercase()} $evTextNow"
                 val looksLikeUninstall = "do you want to uninstall" in quickT ||
                     ("uninstall" in quickT && ("cancel" in quickT || "ok" in quickT))
-                val nowMs = System.currentTimeMillis()
-                if (looksLikeUninstall && (nowMs < viewingBlockerSettingsUntil || "blocker" in quickT)) {
-                    viewingBlockerSettingsUntil = nowMs + 30_000L
-                    autoCancelDialog(root)
-                    lockOutOfSettings("Blocker cannot be uninstalled while Protection Mode is active.")
-                    return
+                if (looksLikeUninstall && !ScopedTamperGuard.hasApkFileReference(quickT)) {
+                    val targetsSelf = matchesSelfIdentity(quickT) || "prachir" in quickT ||
+                        "com.prachir" in quickT || "প্রাচীর" in quickT || packageName.lowercase() in quickT
+                    val nowMs = System.currentTimeMillis()
+                    if (targetsSelf) {
+                        viewingBlockerSettingsUntil = nowMs + 30_000L
+                        autoCancelDialog(root)
+                        lockOutOfSettings("Prachir cannot be uninstalled while Protection Mode is active.")
+                        return
+                    } else if ("blocker" in quickT || "com.blocker" in quickT) {
+                        viewingBlockerSettingsUntil = 0L
+                    }
                 }
             }
         }
@@ -7519,7 +7577,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         if (shieldOn) {
             // Accessibility Settings Full-Page Block
             if (isBlockedAccessibilityScreen(root, ev, fullText) || isBlockerAccessibilityDetailsScreen(root, ev, fullText)) {
-                val appLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
+                val appLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "prachir"
                 kickFromA11yDetails(ScopedTamperGuard.isStopAccessibilityConfirmation(fullText, appLower), settingsPkg = pkg)
                 return
             }
@@ -7541,7 +7599,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             "delete data", "clear app data", "all of this app's data will be deleted", "all this app's data will be deleted"
         )
         val isStorageRisk = storageRiskTerms.any { it in fullText }
-        val isOurApp = "blocker" in fullText || packageName.lowercase() in fullText
+        val isOurApp = matchesSelfIdentity(fullText) || "prachir" in fullText || "প্রাচীর" in fullText || packageName.lowercase() in fullText
         val hasRiskAction = APP_RISK_TERMS.any { it in fullText } || isStorageRisk
 
         // If currently viewing Blocker's settings or app details
@@ -7557,8 +7615,14 @@ class BlockerAccessibilityService : AccessibilityService() {
 
         // If viewing storage screen/dialog: requires storage-specific terms + timer context or our app name
         val nowTs = System.currentTimeMillis()
+        if (!isOurApp && (hasRiskAction || isStorageRisk || "app info" in fullText) &&
+            ("force stop" in fullText || "uninstall" in fullText || "blocker" in fullText) &&
+            !ScopedTamperGuard.isAppInfoListContext(fullText, evCls.lowercase())
+        ) {
+            viewingBlockerSettingsUntil = 0L
+        }
         val isOnStorageScreen = isStorageRisk || "storage & cache" in fullText || "user data" in fullText
-        if (isOnStorageScreen && (nowTs < viewingBlockerSettingsUntil || isOurApp)) {
+        if (isOnStorageScreen && (isOurApp || (nowTs < viewingBlockerSettingsUntil && "blocker" !in fullText))) {
             viewingBlockerSettingsUntil = nowTs + 30_000L
             lockOutOfSettings("Clearing app storage for Blocker is locked while Protection Mode is active.")
             return
@@ -7614,7 +7678,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     @Suppress("DEPRECATION")
     private fun loadAppIdentity() {
         appLabel = runCatching { applicationInfo.loadLabel(packageManager).toString().trim() }.getOrDefault("")
-        if (appLabel.isEmpty()) appLabel = "Blocker"
+        if (appLabel.isEmpty()) appLabel = "Prachir"
         appVersionName = runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName.orEmpty().trim()
         }.getOrDefault("")
@@ -7627,7 +7691,7 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     /** Window title (event text or content description) equal to the app's name - the title bar of Blocker's own App Info page. */
     private fun titleIsAppName(ev: AccessibilityEvent): Boolean {
-        val label = if (appLabel.isNotEmpty()) appLabel else "Blocker"
+        val label = if (appLabel.isNotEmpty()) appLabel else "Prachir"
         for (t in ev.text) if (t != null && isAppNameText(t.toString(), label, appVersionName)) return true
         val cd = ev.contentDescription?.toString()
         if (cd != null && isAppNameText(cd, label, appVersionName)) return true
@@ -7639,8 +7703,8 @@ class BlockerAccessibilityService : AccessibilityService() {
         val s = text.toString().trim()
         if (s.endsWith(".apk", ignoreCase = true) || s.contains(".apk", ignoreCase = true)) return false
         val lower = s.lowercase()
-        val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
-        val aliases = listOf(nameLower, "blocker", "prachir", "প্রাচীর", "ব্লকার", packageName.lowercase())
+        val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "prachir"
+        val aliases = listOf(nameLower, "prachir", "প্রাচীর", packageName.lowercase()).distinct()
 
         for (alias in aliases) {
             if (isAppNameText(s, alias, appVersionName)) return true
@@ -7716,27 +7780,32 @@ class BlockerAccessibilityService : AccessibilityService() {
         if (isInstallOrUpdateDialog(ev, root)) return false
 
         // Check if the screen identity belongs to Blocker/Prachir:
-        val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
+        val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "prachir"
         val isTargetSelf = matchesSelfIdentity(t) || isSelfMentioned(ev) ||
-            "blocker" in t || "prachir" in t || "com.blocker" in t || "com.prachir" in t ||
-            "প্রাচীর" in t || "ব্লকার" in t || (nameLower.isNotEmpty() && nameLower in t)
+            "prachir" in t || "com.prachir" in t ||
+            "প্রাচীর" in t || (nameLower.isNotEmpty() && nameLower in t)
 
         if (!isTargetSelf) return false
 
-        // App Info class or destructive action markers:
+        // App Info class or strong detail action markers (never blindly match ManageApplications app lists):
         val isAppInfoClass = rootCls.contains("installedappdetails") || evCls.contains("installedappdetails") ||
             rootCls.contains("appinfo") || evCls.contains("appinfo") ||
-            rootCls.contains("spaactivity") || evCls.contains("spaactivity") ||
-            rootCls.contains("manageapplications")
+            rootCls.contains("spaactivity") || evCls.contains("spaactivity")
 
-        val hasAppInfoMarker = isAppInfoClass ||
-            "app info" in t || "application info" in t || "app details" in t ||
-            "অ্যাপের তথ্য" in t || "অ্যাপ বিবরণ" in t ||
+        val hasStrongDetailControl =
             "force stop" in t || "জোরপূর্বক থামান" in t ||
             "uninstall" in t || "আনইনস্টল" in t ||
             "disable" in t || "নিষ্ক্রিয়" in t ||
             "clear storage" in t || "clear data" in t || "manage space" in t || "storage & cache" in t ||
             "delete app data" in t || "clear app data" in t || "মুছুন" in t
+
+        if (!isAppInfoClass && !hasStrongDetailControl && ScopedTamperGuard.isAppInfoListContext(t, rootCls)) {
+            return false
+        }
+
+        val hasAppInfoMarker = isAppInfoClass || hasStrongDetailControl ||
+            "app info" in t || "application info" in t || "app details" in t ||
+            "অ্যাপের তথ্য" in t || "অ্যাপ বিবরণ" in t
 
         return hasAppInfoMarker
     }
@@ -7855,10 +7924,14 @@ class BlockerAccessibilityService : AccessibilityService() {
             if (isDeviceAdmin) {
                 // Case 1: General "Device Admin Apps" List Screen (DeviceAdminSettings)
                 if (isListScreen && !isDetailScreen) {
-                    if (eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
-                        // Inspect ONLY the clicked node and its immediate row container
-                        val name = if (appLabel.isNotEmpty()) appLabel else "Blocker"
-                        val isBlockerRowClick = isTargetBlocker(ev, name)
+                    if (eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
+                        eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED
+                    ) {
+                        // Inspect ONLY the interacted node and its immediate row container
+                        val name = if (appLabel.isNotEmpty()) appLabel else "Prachir"
+                        val rowText = collectInteractedRowText(runCatching { ev.source }.getOrNull()).lowercase()
+                        val isBlockerRowClick = isTargetBlocker(ev, name) ||
+                            (rowText.isNotEmpty() && matchesSelfIdentity(rowText))
                         if (isBlockerRowClick && isOurAdminActive() && !delayTimerWindowOpen()) {
                             TamperShieldManager.showInstantShield(this)
                             performGlobalAction(GLOBAL_ACTION_BACK)
@@ -7953,7 +8026,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                 try {
                     if (isBlockedAccessibilityScreen(root, ev) || isBlockerAccessibilityDetailsScreen(root, ev)) {
                         val txtLower = collectPriorityWindowText(root, maxNodes = 120).lowercase()
-                        val appLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
+                        val appLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "prachir"
                         kickFromA11yDetails(ScopedTamperGuard.isStopAccessibilityConfirmation(txtLower, appLower), settingsPkg = pkg)
                         return true
                     }
@@ -7967,11 +8040,11 @@ class BlockerAccessibilityService : AccessibilityService() {
         if (isSettings) {
             if (eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
                 val rowText = (ev.text.joinToString(" ") + " " + (ev.contentDescription ?: "")).trim().lowercase()
-                val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
+                val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "prachir"
 
                 // Check if user is clicking "Blocker" in Settings -> Apps -> All apps list
-                val isSelfRowClick = matchesSelfIdentity(rowText) || "blocker" in rowText || "prachir" in rowText ||
-                    "com.blocker" in rowText || "com.prachir" in rowText || "ব্লকার" in rowText || "প্রাচীর" in rowText ||
+                val isSelfRowClick = matchesSelfIdentity(rowText) || "prachir" in rowText ||
+                    "com.prachir" in rowText || "প্রাচীর" in rowText ||
                     (nameLower.isNotEmpty() && nameLower in rowText)
 
                 val rootForClick = runCatching { rootInActiveWindow ?: ev.source }.getOrNull()
@@ -8095,10 +8168,10 @@ class BlockerAccessibilityService : AccessibilityService() {
                     )
 
                 if (isUninstallDialog) {
-                    val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
+                    val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "prachir"
                     val targetIsSelf = isSelfMentioned(ev) ||
-                        matchesSelfIdentity(dialogText) || "blocker" in dialogText || "prachir" in dialogText ||
-                        "com.blocker" in dialogText || "com.prachir" in dialogText || "ব্লকার" in dialogText || "প্রাচীর" in dialogText ||
+                        matchesSelfIdentity(dialogText) || "prachir" in dialogText ||
+                        "com.prachir" in dialogText || "প্রাচীর" in dialogText ||
                         (nameLower.isNotEmpty() && nameLower in dialogText)
 
                     if (targetIsSelf) {
@@ -8128,6 +8201,54 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
 
         return false
+    }
+
+    /**
+     * Collects text from an interacted node and up to 2 non-scrollable parent list-item containers
+     * (stopping before RecyclerView/ListView/ScrollView) so inline OEM switches identify their exact row.
+     */
+    private fun collectInteractedRowText(src: AccessibilityNodeInfo?, maxNodes: Int = 24): String {
+        if (src == null) return ""
+        return try {
+            val sb = StringBuilder()
+            val sCls = src.safeClassName()?.toString().orEmpty().lowercase()
+            val sScrollable = runCatching { src.isScrollable }.getOrDefault(false) ||
+                "recyclerview" in sCls || "listview" in sCls || "gridview" in sCls || "scrollview" in sCls
+            if (!sScrollable) {
+                collectText(src, sb, 0, intArrayOf(maxNodes))
+            }
+            var rowNode: AccessibilityNodeInfo? = null
+            var cur = runCatching { src.parent }.getOrNull()
+            var hops = 0
+            while (cur != null && hops < 2) {
+                val node = cur
+                val cCls = node.safeClassName()?.toString().orEmpty().lowercase()
+                val cScrollable = runCatching { node.isScrollable }.getOrDefault(false) ||
+                    "recyclerview" in cCls || "listview" in cCls || "gridview" in cCls || "scrollview" in cCls
+                if (cScrollable) {
+                    recycleNode(node)
+                    cur = null
+                    break
+                }
+                rowNode?.let { recycleNode(it) }
+                rowNode = node
+                cur = runCatching { node.parent }.getOrNull()
+                hops++
+            }
+            if (cur != null && cur !== rowNode) recycleNode(cur)
+            if (rowNode != null) {
+                try {
+                    collectText(rowNode, sb, 0, intArrayOf(maxNodes))
+                } finally {
+                    recycleNode(rowNode)
+                }
+            }
+            sb.toString().trim()
+        } catch (_: Throwable) {
+            ""
+        } finally {
+            recycleNode(src)
+        }
     }
 
     /** Accessibility-callback side: instant kick if title is Blocker, otherwise arm the scanner. */
@@ -8172,7 +8293,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         val rootNow = rootInActiveWindow ?: ev.source
         if (settingsLike && (isBlockedAccessibilityScreen(rootNow, ev) || isBlockerAccessibilityDetailsScreen(rootNow, ev))) {
             val txtLower = collectPriorityWindowText(rootNow, maxNodes = 120).lowercase()
-            val appLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
+            val appLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "prachir"
             kickFromA11yDetails(ScopedTamperGuard.isStopAccessibilityConfirmation(txtLower, appLower), settingsPkg = pkg)
             return
         }
@@ -8215,7 +8336,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             if (isDeviceAdminScreenOrSetup(root, rootCls, t)) {
                 return // Exclude Device Admin screens!
             }
-            val isOurApp = "blocker" in t || packageName.lowercase() in t
+            val isOurApp = matchesSelfIdentity(t) || "prachir" in t || "প্রাচীর" in t || packageName.lowercase() in t
             if (isOurApp) {
                 if (!isLegitimatePermissionScreen(root, t) && !isInstallOrUpdateDialog(ev, root)) {
                     val hasDestructiveAction = "force stop" in t || ("uninstall" in t && ("open" in t || "storage" in t || "disable" in t)) || "disable" in t ||
@@ -8247,7 +8368,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         if (!(isSettingsPkg(pkg) || isInstallerPkg(pkg))) return
         if (!selfProtectionActive()) return
         if (isInstallOrUpdateDialog(ev, null)) return
-        val name = if (appLabel.isNotEmpty()) appLabel else "Blocker"
+        val name = if (appLabel.isNotEmpty()) appLabel else "Prachir"
         val ver = appVersionName
         var hit = false
         for (t in ev.text) {
@@ -8266,7 +8387,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             val src = ev.source
             if (src != null) {
                 // Native fast lookup across row subtree
-                val nodes = src.findAccessibilityNodeInfosByText(name) ?: src.findAccessibilityNodeInfosByText("Blocker")
+                val nodes = src.findAccessibilityNodeInfosByText(name) ?: src.findAccessibilityNodeInfosByText("Prachir")
                 if (!nodes.isNullOrEmpty()) {
                     for (n in nodes) {
                         val nt = n.text?.toString().orEmpty()
@@ -8275,7 +8396,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                             return
                         }
                         if (nt.contains(name, ignoreCase = true) || nd.contains(name, ignoreCase = true) ||
-                            nt.contains("Blocker", ignoreCase = true) || nd.contains("Blocker", ignoreCase = true)) {
+                            nt.contains("Prachir", ignoreCase = true) || nd.contains("Prachir", ignoreCase = true)) {
                             hit = true
                         }
                         if (hit) break
@@ -8631,10 +8752,10 @@ class BlockerAccessibilityService : AccessibilityService() {
         fun matchesBlockerText(raw: String): Boolean {
             val s = raw.trim()
             if (s.isEmpty() || s.contains(".apk", ignoreCase = true)) return false
-            if (s.equals(name, ignoreCase = true) || s.equals("Blocker", ignoreCase = true)) return true
-            if (isAppNameText(s, name, ver) || isAppNameText(s, "Blocker", ver)) return true
+            if (s.equals(name, ignoreCase = true) || s.equals("Prachir", ignoreCase = true)) return true
+            if (isAppNameText(s, name, ver) || isAppNameText(s, "Prachir", ver)) return true
             val lower = s.lowercase()
-            for (prefix in listOf(name.lowercase(), "blocker")) {
+            for (prefix in listOf(name.lowercase(), "prachir").distinct()) {
                 if (lower.startsWith(prefix)) {
                     if (lower.length == prefix.length) return true
                     val sep = lower[prefix.length]
@@ -8715,7 +8836,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     /** Returns true if the screen is dedicated to hiding or freezing apps. */
     private fun isHideOrFreezerScreen(pkg: String, cls: String, title: String, text: String): Boolean {
         // 1. Dedicated Freezer package: 100% purpose is freezing apps
-        if (pkg == "com.transsion.freezer" || (pkg.contains("freezer") && !isLauncherPkg(pkg))) {
+        if (pkg == "com.transsion.freezer" || (pkg.startsWith("com.transsion.") && pkg.contains("freezer"))) {
             return true
         }
 
@@ -8790,7 +8911,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         if (!shieldEngaged()) return false
 
         val nowUp = SystemClock.uptimeMillis()
-        val name = if (appLabel.isNotEmpty()) appLabel else "Blocker"
+        val name = if (appLabel.isNotEmpty()) appLabel else "Prachir"
         val nameLower = name.lowercase()
 
         fun matchesBlockerFast(cs: CharSequence?): Boolean {
@@ -8798,9 +8919,9 @@ class BlockerAccessibilityService : AccessibilityService() {
             val s = cs.toString().trim()
             if (s.contains(".apk", ignoreCase = true)) return false
             val lower = s.lowercase()
-            if (lower == nameLower || lower == "blocker" || lower == "prachir" || lower == "ব্লকার" || lower == "প্রাচীর") return true
-            if ("blocker" in lower || "prachir" in lower || "com.blocker" in lower || "com.prachir" in lower ||
-                "ব্লকার" in lower || "প্রাচীর" in lower || (nameLower.isNotEmpty() && nameLower in lower)) return true
+            if (lower == nameLower || lower == "prachir" || lower == "প্রাচীর") return true
+            if ("prachir" in lower || "com.prachir" in lower ||
+                "প্রাচীর" in lower || (nameLower.isNotEmpty() && nameLower in lower)) return true
             return false
         }
 
@@ -9012,7 +9133,7 @@ class BlockerAccessibilityService : AccessibilityService() {
 
         if (!isRelevantPkg) return false
 
-        val name = if (appLabel.isNotEmpty()) appLabel else "Blocker"
+        val name = if (appLabel.isNotEmpty()) appLabel else "Prachir"
         val evCls = ev.className?.toString().orEmpty().lowercase()
 
         // 1. Desktop / Drawer long-press intercept on Blocker icon:
@@ -9170,7 +9291,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                 if (rPkg.isNotEmpty() && !isSettingsPkg(rPkg)) return@post
                 if (isBlockedAccessibilityScreen(root, null) || isBlockerAccessibilityDetailsScreen(root, null)) {
                     val txtLower = collectPriorityWindowText(root, maxNodes = 120).lowercase()
-                    val appLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
+                    val appLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "prachir"
                     kickFromA11yDetails(
                         isStopDialog = ScopedTamperGuard.isStopAccessibilityConfirmation(txtLower, appLower),
                         settingsPkg = rPkg.ifEmpty { pkg }
@@ -9220,12 +9341,11 @@ class BlockerAccessibilityService : AccessibilityService() {
         if (isInstallOrUpdateDialog(root = root)) return false
         if (shouldAllowDndScreen(packageName, rootCls, t)) return false
 
-        val name = if (appLabel.isNotEmpty()) appLabel else "Blocker"
+        val name = if (appLabel.isNotEmpty()) appLabel else "Prachir"
         val ver = appVersionName      // only used to recognise "Name  version" shown inside a single node
 
-        val isOurApp = name.lowercase() in t || "blocker" in t || "prachir" in t ||
-            packageName.lowercase() in t || "com.blocker" in t || "com.prachir" in t ||
-            "ব্লকার" in t || "প্রাচীর" in t
+        val isOurApp = name.lowercase() in t || "prachir" in t ||
+            packageName.lowercase() in t || "com.prachir" in t || "প্রাচীর" in t
         if (!isOurApp) return false
 
         val isUninstallDialog = ("do you want to uninstall" in t || "uninstall this app" in t || "আনইনস্টল করতে চান" in t) &&
@@ -9384,7 +9504,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                     val sb = StringBuilder()
                     collectText(currentRoot, sb, 0, intArrayOf(100))
                     val curText = sb.toString().lowercase()
-                    if ("blocker" in curText || packageName.lowercase() in curText) {
+                    if ("prachir" in curText || "প্রাচীর" in curText || packageName.lowercase() in curText) {
                         performGlobalAction(GLOBAL_ACTION_BACK)
                     }
                 }

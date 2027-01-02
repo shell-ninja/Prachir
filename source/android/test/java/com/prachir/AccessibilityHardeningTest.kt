@@ -31,7 +31,7 @@ class AccessibilityHardeningTest {
         )
         assertEquals(TamperDecision.Allow, dashboardScroll)
 
-        // Tapping the "Accessibility" row (TYPE_VIEW_CLICKED) on main Settings -> 0 ms BLOCK
+        // Tapping "Accessibility" / "Downloaded apps" / "Prachir" row is ALLOWED; tapping "Prachir" row in Accessibility is BLOCKED
         val tapA11yRow = ScopedTamperGuard.evaluate(
             TamperEvalInput(
                 isDebugBuild = false,
@@ -44,18 +44,20 @@ class AccessibilityHardeningTest {
                 clickedText = "Accessibility"
             )
         )
-        assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), tapA11yRow)
+        assertEquals(TamperDecision.Allow, tapA11yRow)
 
-        // Tapping localized Accessibility row or "Downloaded apps" -> 0 ms BLOCK
-        assertTrue(ScopedTamperGuard.isBlockedAccessibilityTap("অ্যাক্সেসিবিলিটি"))
-        assertTrue(ScopedTamperGuard.isBlockedAccessibilityTap("Downloaded apps"))
-        assertTrue(ScopedTamperGuard.isBlockedAccessibilityTap("Installed services"))
+        assertFalse(ScopedTamperGuard.isBlockedAccessibilityTap("অ্যাক্সেসিবিলিটি"))
+        assertFalse(ScopedTamperGuard.isBlockedAccessibilityTap("Downloaded apps"))
+        assertFalse(ScopedTamperGuard.isBlockedAccessibilityTap("Installed services"))
+        assertFalse(ScopedTamperGuard.isBlockedAccessibilityTap("Blocker", "Accessibility Downloaded apps Blocker Prachir"))
+        assertTrue(ScopedTamperGuard.isBlockedAccessibilityTap("Prachir", "Accessibility Downloaded apps Blocker Prachir"))
+        assertTrue(ScopedTamperGuard.isBlockedAccessibilityTap("Use Prachir"))
         assertFalse(ScopedTamperGuard.isBlockedAccessibilityTap("Battery"))
         assertFalse(ScopedTamperGuard.isBlockedAccessibilityTap("Display"))
     }
 
     @Test
-    fun stopBlockerDialogBypassesKickCooldownImmediately_andRunsCurtainCancelBackHome() {
+    fun stopPrachirDialogBypassesKickCooldownImmediately_andRunsCurtainCancelBackHome() {
         val log = mutableListOf<String>()
 
         // Initial kick sets lastKickElapsedMs = 10_000L
@@ -75,7 +77,7 @@ class AccessibilityHardeningTest {
         assertEquals(10_000L, firstTs)
         assertEquals(listOf("curtain_1", "home_1", "kill_1"), log)
 
-        // 20 ms later (< 250 ms cooldown): "Stop Blocker" dialog arrives -> MUST bypass cooldown immediately!
+        // 20 ms later (< 250 ms cooldown): "Stop Prachir" dialog arrives -> MUST bypass cooldown immediately!
         log.clear()
         var killDelay = -1L
         val bypassTs = ScopedTamperGuard.executeAccessibilitySettingsKick(
@@ -175,8 +177,8 @@ class AccessibilityHardeningTest {
                 eventPackage = "com.android.settings",
                 eventType = EVENT_WINDOW_STATE_CHANGED,
                 className = "com.android.settings.accessibility.ToggleAccessibilityServicePreferenceFragment",
-                windowTitle = "Blocker",
-                nodeText = "Use Blocker Stop Blocker Cancel"
+                windowTitle = "Prachir",
+                nodeText = "Use Prachir Stop Prachir Cancel"
             )
         )
         assertEquals(TamperDecision.Allow, detailScreen)

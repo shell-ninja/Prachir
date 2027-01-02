@@ -12,104 +12,188 @@ import android.graphics.Shader
 import android.graphics.drawable.Drawable
 
 /**
- * Zero-blur, GPU-friendly Android Canvas drawables implementing Blocker's matte-satin
- * Claymorphism over the dark obsidian & royal-purple palette.
- * Strictly zero Gaussian blurs, zero mask filters, zero render effects, zero window blur flags,
- * zero hard gloss splits, and zero wireframe outlines.
+ * Zero-blur, GPU-friendly Android Canvas drawables implementing Prachir's matte-satin
+ * Claymorphism over the Light & Dark Luna Clay palette.
+ * Strictly zero Gaussian blurs, zero mask filters, zero render effects, and zero window blur flags.
  */
 object ClayAndroidDrawable {
 
-    const val FULL_PAGE_DIM_SCRIM: Int = 0xD906060C.toInt() // ~85% dark obsidian scrim
-    const val DIALOG_DIM_SCRIM: Int = 0x9E040408.toInt() // ~62% dark obsidian scrim
+    const val FULL_PAGE_DIM_SCRIM: Int = 0x99010E22.toInt()
+    const val LIGHT_FULL_PAGE_DIM_SCRIM: Int = 0x66011C40.toInt()
+    const val DIALOG_DIM_SCRIM: Int = 0x99010E22.toInt()
 
     fun createClayCardDrawable(
         cornerRadiusPx: Float,
         density: Float,
-        isWarningAccent: Boolean = false
-    ): Drawable = MatteClayDrawable(
-        cornerRadiusPx = cornerRadiusPx,
-        topLeftColor = if (isWarningAccent) 0xFF2B1823.toInt() else 0xFF28233E.toInt(),
-        bottomRightColor = if (isWarningAccent) 0xFF22131C.toInt() else 0xFF1F1B30.toInt(),
-        highlightColor = if (isWarningAccent) 0xFFFFA5BA.toInt() else 0xFFFFFFFF.toInt(),
-        highlightTopAlpha = 0.11f,
-        highlightLeftAlpha = 0.06f,
-        shadowColor = 0xFF06050B.toInt(),
-        shadowBottomAlpha = 0.50f,
-        shadowRightAlpha = 0.28f,
-        topSpreadPx = 12f * density,
-        leftSpreadPx = 10f * density,
-        bottomSpreadPx = 16f * density,
-        rightSpreadPx = 12f * density,
-        rimStrokePx = 0.85f * density,
-        rimColor = 0x18FFFFFF
-    )
+        isWarningAccent: Boolean = false,
+        isDark: Boolean = true
+    ): Drawable = if (isDark) {
+        MatteClayDrawable(
+            cornerRadiusPx = cornerRadiusPx,
+            topLeftColor = 0xFF042E4D.toInt(),
+            bottomRightColor = 0xFF042E4D.toInt(),
+            highlightColor = 0xFFA7EBF2.toInt(),
+            highlightTopAlpha = 0.08f,
+            highlightLeftAlpha = 0.05f,
+            shadowColor = 0xFF010E22.toInt(),
+            shadowBottomAlpha = 0.42f,
+            shadowRightAlpha = 0.24f,
+            topSpreadPx = 12f * density,
+            leftSpreadPx = 10f * density,
+            bottomSpreadPx = 16f * density,
+            rightSpreadPx = 12f * density,
+            rimStrokePx = 1f * density,
+            rimColor = 0x26A7EBF2
+        )
+    } else {
+        MatteClayDrawable(
+            cornerRadiusPx = cornerRadiusPx,
+            topLeftColor = 0xFFF4FBFD.toInt(),
+            bottomRightColor = 0xFFF4FBFD.toInt(),
+            highlightColor = 0xFFFFFFFF.toInt(),
+            highlightTopAlpha = 0.85f,
+            highlightLeftAlpha = 0.65f,
+            shadowColor = 0xFF244B61.toInt(),
+            shadowBottomAlpha = 0.10f,
+            shadowRightAlpha = 0.06f,
+            topSpreadPx = 12f * density,
+            leftSpreadPx = 10f * density,
+            bottomSpreadPx = 14f * density,
+            rightSpreadPx = 10f * density,
+            rimStrokePx = 1f * density,
+            rimColor = 0xFFC8E1EB.toInt()
+        )
+    }
 
     fun createClayBadgeDrawable(
         cornerRadiusPx: Float,
         density: Float,
-        isWarningAccent: Boolean = false
-    ): Drawable = MatteClayDrawable(
-        cornerRadiusPx = cornerRadiusPx,
-        topLeftColor = if (isWarningAccent) 0xFF3E1F2E.toInt() else 0xFF2E274B.toInt(),
-        bottomRightColor = if (isWarningAccent) 0xFF311724.toInt() else 0xFF241E3C.toInt(),
-        highlightColor = if (isWarningAccent) 0xFFFFA5BA.toInt() else 0xFFB8A9FF.toInt(),
-        highlightTopAlpha = 0.18f,
-        highlightLeftAlpha = 0.11f,
-        shadowColor = 0xFF06050B.toInt(),
-        shadowBottomAlpha = 0.44f,
-        shadowRightAlpha = 0.28f,
-        topSpreadPx = 12f * density,
-        leftSpreadPx = 10f * density,
-        bottomSpreadPx = 14f * density,
-        rightSpreadPx = 10f * density
-    )
+        isWarningAccent: Boolean = false,
+        isDark: Boolean = true
+    ): Drawable = if (isDark) {
+        MatteClayDrawable(
+            cornerRadiusPx = cornerRadiusPx,
+            topLeftColor = 0xFF02233E.toInt(),
+            bottomRightColor = 0xFF02233E.toInt(),
+            highlightColor = 0xFFA7EBF2.toInt(),
+            highlightTopAlpha = 0.14f,
+            highlightLeftAlpha = 0.08f,
+            shadowColor = 0xFF010E22.toInt(),
+            shadowBottomAlpha = 0.40f,
+            shadowRightAlpha = 0.22f,
+            topSpreadPx = 10f * density,
+            leftSpreadPx = 8f * density,
+            bottomSpreadPx = 12f * density,
+            rightSpreadPx = 8f * density,
+            rimStrokePx = 1f * density,
+            rimColor = 0x26A7EBF2
+        )
+    } else {
+        MatteClayDrawable(
+            cornerRadiusPx = cornerRadiusPx,
+            topLeftColor = 0xFFE4F2F6.toInt(),
+            bottomRightColor = 0xFFD4EBF2.toInt(),
+            highlightColor = 0xFFFFFFFF.toInt(),
+            highlightTopAlpha = 0.70f,
+            highlightLeftAlpha = 0.50f,
+            shadowColor = 0xFF244B61.toInt(),
+            shadowBottomAlpha = 0.12f,
+            shadowRightAlpha = 0.08f,
+            topSpreadPx = 10f * density,
+            leftSpreadPx = 8f * density,
+            bottomSpreadPx = 12f * density,
+            rightSpreadPx = 8f * density,
+            rimStrokePx = 1f * density,
+            rimColor = 0xFFC8E1EB.toInt()
+        )
+    }
 
     fun createClayPillDrawable(
         cornerRadiusPx: Float,
         density: Float,
-        isWarningAccent: Boolean = false
-    ): Drawable = MatteClayDrawable(
-        cornerRadiusPx = cornerRadiusPx,
-        topLeftColor = if (isWarningAccent) 0xFF391C28.toInt() else 0xFF28233E.toInt(),
-        bottomRightColor = if (isWarningAccent) 0xFF2E1520.toInt() else 0xFF1D1B2B.toInt(),
-        highlightColor = if (isWarningAccent) 0xFFFFA5BA.toInt() else 0xFFB8A9FF.toInt(),
-        highlightTopAlpha = 0.14f,
-        highlightLeftAlpha = 0.08f,
-        shadowColor = 0xFF06050B.toInt(),
-        shadowBottomAlpha = 0.42f,
-        shadowRightAlpha = 0.24f,
-        topSpreadPx = 10f * density,
-        leftSpreadPx = 8f * density,
-        bottomSpreadPx = 12f * density,
-        rightSpreadPx = 8f * density
-    )
+        isWarningAccent: Boolean = false,
+        isDark: Boolean = true
+    ): Drawable = if (isDark) {
+        MatteClayDrawable(
+            cornerRadiusPx = cornerRadiusPx,
+            topLeftColor = 0xFF02233E.toInt(),
+            bottomRightColor = 0xFF02233E.toInt(),
+            highlightColor = 0xFFA7EBF2.toInt(),
+            highlightTopAlpha = 0.12f,
+            highlightLeftAlpha = 0.08f,
+            shadowColor = 0xFF010E22.toInt(),
+            shadowBottomAlpha = 0.36f,
+            shadowRightAlpha = 0.20f,
+            topSpreadPx = 8f * density,
+            leftSpreadPx = 8f * density,
+            bottomSpreadPx = 10f * density,
+            rightSpreadPx = 8f * density
+        )
+    } else {
+        MatteClayDrawable(
+            cornerRadiusPx = cornerRadiusPx,
+            topLeftColor = 0xFFE4F2F6.toInt(),
+            bottomRightColor = 0xFFD4EBF2.toInt(),
+            highlightColor = 0xFFFFFFFF.toInt(),
+            highlightTopAlpha = 0.65f,
+            highlightLeftAlpha = 0.45f,
+            shadowColor = 0xFF244B61.toInt(),
+            shadowBottomAlpha = 0.10f,
+            shadowRightAlpha = 0.06f,
+            topSpreadPx = 8f * density,
+            leftSpreadPx = 8f * density,
+            bottomSpreadPx = 10f * density,
+            rightSpreadPx = 8f * density
+        )
+    }
 
     fun createClayButtonDrawable(
         cornerRadiusPx: Float,
         density: Float,
-        isWarningAccent: Boolean = false
-    ): Drawable = MatteClayDrawable(
-        cornerRadiusPx = cornerRadiusPx,
-        topLeftColor = if (isWarningAccent) 0xFFFF6E89.toInt() else 0xFF8E6AFF.toInt(),
-        bottomRightColor = if (isWarningAccent) 0xFFC51D43.toInt() else 0xFF6237E0.toInt(),
-        highlightColor = 0xFFFFFFFF.toInt(),
-        highlightTopAlpha = 0.26f,
-        highlightLeftAlpha = 0.14f,
-        shadowColor = if (isWarningAccent) 0xFF6B0B24.toInt() else 0xFF2E1280.toInt(),
-        shadowBottomAlpha = 0.46f,
-        shadowRightAlpha = 0.26f,
-        topSpreadPx = 14f * density,
-        leftSpreadPx = 12f * density,
-        bottomSpreadPx = 16f * density,
-        rightSpreadPx = 12f * density
-    )
+        isWarningAccent: Boolean = false,
+        isDark: Boolean = true
+    ): Drawable = if (isDark) {
+        MatteClayDrawable(
+            cornerRadiusPx = cornerRadiusPx,
+            topLeftColor = 0xFF26658C.toInt(),
+            bottomRightColor = 0xFF54ACBF.toInt(),
+            highlightColor = 0xFFA7EBF2.toInt(),
+            highlightTopAlpha = 0.26f,
+            highlightLeftAlpha = 0.14f,
+            shadowColor = 0xFF010E22.toInt(),
+            shadowBottomAlpha = 0.44f,
+            shadowRightAlpha = 0.24f,
+            topSpreadPx = 14f * density,
+            leftSpreadPx = 12f * density,
+            bottomSpreadPx = 16f * density,
+            rightSpreadPx = 12f * density
+        )
+    } else {
+        MatteClayDrawable(
+            cornerRadiusPx = cornerRadiusPx,
+            topLeftColor = 0xFF1B5478.toInt(),
+            bottomRightColor = 0xFF26658C.toInt(),
+            highlightColor = 0xFFFFFFFF.toInt(),
+            highlightTopAlpha = 0.24f,
+            highlightLeftAlpha = 0.12f,
+            shadowColor = 0xFF011C40.toInt(),
+            shadowBottomAlpha = 0.28f,
+            shadowRightAlpha = 0.18f,
+            topSpreadPx = 14f * density,
+            leftSpreadPx = 12f * density,
+            bottomSpreadPx = 16f * density,
+            rightSpreadPx = 12f * density
+        )
+    }
 
     fun createRecessedTrackDrawable(
         cornerRadiusPx: Float,
-        density: Float
+        density: Float,
+        isDark: Boolean = true
     ): Drawable = MatteRecessedWellDrawable(
         cornerRadiusPx = cornerRadiusPx,
-        density = density
+        density = density,
+        isDark = isDark
     )
 
     private fun withAlpha(color: Int, alphaFraction: Float): Int {
@@ -297,9 +381,12 @@ object ClayAndroidDrawable {
 
     private class MatteRecessedWellDrawable(
         private val cornerRadiusPx: Float,
-        private val density: Float
+        private val density: Float,
+        private val isDark: Boolean = true
     ) : Drawable() {
-        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF13121E.toInt() }
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (isDark) 0xFF02233E.toInt() else 0xFFD4EBF2.toInt()
+        }
         private val topShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val leftShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val botLightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -321,12 +408,24 @@ object ClayAndroidDrawable {
             leftW = (10f * density).coerceAtMost(w * 0.45f)
             botH = (8f * density).coerceAtMost(h * 0.45f)
 
+            val topColors = if (isDark) {
+                intArrayOf(0x66010E22, 0x22010E22, 0x00000000)
+            } else {
+                intArrayOf(0x24011C40, 0x0C011C40, 0x00000000)
+            }
+            val leftColors = if (isDark) {
+                intArrayOf(0x4D010E22, 0x1A010E22, 0x00000000)
+            } else {
+                intArrayOf(0x1C011C40, 0x0A011C40, 0x00000000)
+            }
+            val botHighlight = if (isDark) 0x14A7EBF2 else 0x66FFFFFF
+
             topShadowPaint.shader = LinearGradient(
                 0f,
                 rect.top,
                 0f,
                 rect.top + topH,
-                intArrayOf(0x73000000, 0x26000000, 0x00000000),
+                topColors,
                 floatArrayOf(0f, 0.5f, 1f),
                 Shader.TileMode.CLAMP
             )
@@ -335,7 +434,7 @@ object ClayAndroidDrawable {
                 0f,
                 rect.left + leftW,
                 0f,
-                intArrayOf(0x5C000000, 0x1E000000, 0x00000000),
+                leftColors,
                 floatArrayOf(0f, 0.5f, 1f),
                 Shader.TileMode.CLAMP
             )
@@ -344,7 +443,7 @@ object ClayAndroidDrawable {
                 (rect.bottom - botH).coerceAtLeast(rect.top),
                 0f,
                 rect.bottom,
-                intArrayOf(0x00000000, 0x14B8A9FF),
+                intArrayOf(0x00000000, botHighlight),
                 floatArrayOf(0f, 1f),
                 Shader.TileMode.CLAMP
             )

@@ -47,16 +47,8 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /** Keywords this app used to ship. They are dropped from saved lists without the delay timer. */
-private val RETIRED_KEYWORDS = setOf(
-    "usb debugging",
-    "wireless debugging",
-    "wireless adb",
-    "usb debug",
-    "wireless debug",
-    "oem unlocking",
-    "oem unlock",
-    "bare"
-)
+private val RETIRED_KEYWORDS: Set<String>
+    get() = com.prachir.data.EncryptedBlocklistLoader.RETIRED_KEYWORDS
 
 data class PasswordRuleCheck(
     val minLength: Boolean,
@@ -896,8 +888,10 @@ object BlockerStore {
         }
     }
 
+    private val binarySyncExecutor by lazy { Executors.newSingleThreadExecutor() }
+
     fun syncBinaryBlocklist(c: Context) {
-        Executors.newSingleThreadExecutor().execute {
+        binarySyncExecutor.execute {
             try {
                 val binFile = File(c.filesDir, "blocklist.bin")
                 val d = set(c, "domains").toTypedArray()
@@ -917,7 +911,7 @@ object BlockerStore {
     /** Apps blocked out of the box. Mirrored by DEFAULT_BLOCKED_APPS in ProtectionManager.ts. */
     val DEFAULT_BLOCKED_APPS = setOf("com.streamdev.aiostreamer", "org.xbmc.kodi")
 
-    private const val ASSET_BLOCKLIST_VERSION = 147
+    private const val ASSET_BLOCKLIST_VERSION = 148
 
     /** Adds the default blocks exactly once, so a later (delayed) unblock is not undone. Safe to call repeatedly. */
     fun seedDefaultApps(c: Context) {

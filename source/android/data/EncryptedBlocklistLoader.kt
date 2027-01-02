@@ -62,9 +62,11 @@ object EncryptedBlocklistLoader {
     private val TOKEN_STRIP_EDGE_CHARS = charArrayOf(
         '(', ')', '[', ']', '{', '}', '"', '\'', ',', ';', '<', '>'
     )
-    // Short tokens that frequently occur inside harmless English dictionary words (handled via whole-word match instead of substring):
+    // Short/ambiguous tokens that occur inside harmless names or dictionary words
+    // (matched strictly as whole words / plurals, never as arbitrary substrings inside longer words):
     private val SUBSTRING_AMBIGUOUS_TOKENS = setOf(
-        "cam", "anal", "cock", "ass", "cum", "jav", "tit", "escort", "facial", "bong"
+        "cam", "anal", "cock", "ass", "cum", "jav", "tit", "escort", "facial", "bong",
+        "nude", "oral", "lust", "babe", "smut", "sexy", "boob", "dick", "slut", "pimp"
     )
     private val SAFE_SHORT_SUBSTRING_TOKENS = setOf(
         "xxx", "milf", "bbw", "nsfw", "fap", "sex"
@@ -89,24 +91,36 @@ object EncryptedBlocklistLoader {
      * [SAFE_COMPOUND_WHITELIST] plus any user-added [userWhitelist] terms with a space, without
      * early-returning `false` so bypass attempts like `"unixporn porn"` are still caught.
      */
+    private val SAFE_WORD_BOUNDARY_CACHE = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+
+    private fun wholeWordBoundaryRegex(word: String): Regex =
+        SAFE_WORD_BOUNDARY_CACHE.getOrPut(word) {
+            Regex("(?<![a-z0-9])${Regex.escape(word)}(?![a-z0-9])")
+        }
+
     fun sanitizeSafeCompounds(rawInput: String, userWhitelist: Set<String> = emptySet()): String {
         if (rawInput.isEmpty()) return rawInput
         var sanitized = rawInput.lowercase(Locale.ROOT)
-        val merged = LinkedHashSet<String>(SAFE_COMPOUND_WHITELIST.size + userWhitelist.size)
-        merged.addAll(SAFE_COMPOUND_WHITELIST)
-        for (w in userWhitelist) {
-            val clean = w.trim().lowercase(Locale.ROOT)
-            if (clean.isNotEmpty()) merged.add(clean)
+        val merged = if (userWhitelist.isEmpty()) {
+            SAFE_COMPOUND_WHITELIST
+        } else {
+            LinkedHashSet<String>(SAFE_COMPOUND_WHITELIST.size + userWhitelist.size).apply {
+                addAll(SAFE_COMPOUND_WHITELIST)
+                for (w in userWhitelist) {
+                    val clean = w.trim().lowercase(Locale.ROOT)
+                    if (clean.isNotEmpty()) add(clean)
+                }
+            }
         }
         val sorted = merged.sortedByDescending { it.length }
         for (safeWord in sorted) {
             if (safeWord !in sanitized) continue
-            val regex = Regex("(?<![a-z0-9])${Regex.escape(safeWord)}(?![a-z0-9])")
-            sanitized = regex.replace(sanitized, " ")
+            sanitized = wholeWordBoundaryRegex(safeWord).replace(sanitized, " ")
         }
         return sanitized
     }
-    private val RETIRED_KEYWORDS = setOf(
+
+    val RETIRED_KEYWORDS = setOf(
         "usb debugging",
         "wireless debugging",
         "wireless adb",
@@ -114,7 +128,9 @@ object EncryptedBlocklistLoader {
         "wireless debug",
         "oem unlocking",
         "oem unlock",
-        "bare"
+        "bare",
+        "cam",
+        "facial"
     )
 
     private val EXCLUDED_DEBUGGING_PHRASES = listOf(
@@ -528,13 +544,20 @@ object EncryptedBlocklistLoader {
         }
 
         // 2. Concatenated slug check (e.g., hyphen/underscore stripped hostname)
+        // Skip retired & ambiguous short words (e.g., "nude", "facial", "cam") inside concatenated slugs
+        // so harmless domains or person-name domains like "nudealy.com" / "facialcare.com" do not false-positive.
         val norm = lowerHost.replace("-", "").replace("_", "")
         if (!whitelist.any { it.isNotEmpty() && lowerHost.contains(it.lowercase(Locale.ROOT)) }) {
             for (kw in state.keywordSet) {
-                if (kw.length >= 4 && kw in norm) return kw
+                if (kw.length >= 4 && !isExcludedKeyword(kw) && kw !in SUBSTRING_AMBIGUOUS_TOKENS && kw in norm) {
+                    return kw
+                }
             }
             for (kw in customKeywords) {
-                if (kw.length >= 4 && kw in norm) return kw
+                val clean = kw.trim().lowercase(Locale.ROOT)
+                if (clean.length >= 4 && !isExcludedKeyword(clean) && clean !in SUBSTRING_AMBIGUOUS_TOKENS && clean in norm) {
+                    return clean
+                }
             }
         }
         return null
@@ -583,9 +606,9 @@ object EncryptedBlocklistLoader {
                 val stemS = if (token.length >= 5 && token.endsWith('s')) token.dropLast(1) else ""
                 val stemEs = if (token.length >= 6 && token.endsWith("es")) token.dropLast(2) else ""
                 var matchedTok: String? = when {
-                    token in state.singleKeywordSet || token in customSingles -> token
-                    stemS.isNotEmpty() && (stemS in state.singleKeywordSet || stemS in customSingles) -> stemS
-                    stemEs.isNotEmpty() && (stemEs in state.singleKeywordSet || stemEs in customSingles) -> stemEs
+                    !isExcludedKeyword(token) && (token in state.singleKeywordSet || token in customSingles) -> token
+                    stemS.isNotEmpty() && !isExcludedKeyword(stemS) && (stemS in state.singleKeywordSet || stemS in customSingles) -> stemS
+                    stemEs.isNotEmpty() && !isExcludedKeyword(stemEs) && (stemEs in state.singleKeywordSet || stemEs in customSingles) -> stemEs
                     else -> null
                 }
                 if (matchedTok == null && token.length >= 5) {
@@ -639,7 +662,7 @@ object EncryptedBlocklistLoader {
         customSingles: Set<String>
     ): String? {
         for (kw in builtinSingles) {
-            if (kw.length > token.length) continue
+            if (kw.length > token.length || isExcludedKeyword(kw)) continue
             val eligible = (kw.length >= 4 && kw !in SUBSTRING_AMBIGUOUS_TOKENS) || kw in SAFE_SHORT_SUBSTRING_TOKENS
             if (!eligible) continue
             if (kw !in token) continue
@@ -647,10 +670,12 @@ object EncryptedBlocklistLoader {
             return kw
         }
         for (kw in customSingles) {
-            if (kw.length > token.length) continue
+            if (kw.length > token.length || isExcludedKeyword(kw)) continue
             val eligible = (kw.length >= 4 && kw !in SUBSTRING_AMBIGUOUS_TOKENS) || kw in SAFE_SHORT_SUBSTRING_TOKENS
             if (!eligible) continue
-            if (kw in token) return kw
+            if (kw !in token) continue
+            if (kw == "sex" && SAFE_SEX_SUBSTRING_WHITELIST.any { it in token }) continue
+            return kw
         }
         return null
     }

@@ -33,6 +33,23 @@ This document contains release notes, changelogs, and notable changes for all re
   - Migrated Dark and Light Clay design tokens to the **LUNA** palette (`#A7EBF2` Ice Cyan, `#54ACBF` Teal, `#26658C` Steel Blue, `#023859` Deep Ocean, `#011C40` Midnight Navy) while preserving the zero-blur matte-satin 3D Clay aesthetic and semantic status colors.
 - **New Fortified-Shield App Icon + Adaptive Icons:**
   - Generated crisp Adaptive Icons (`ic_launcher_foreground.webp`, `ic_launcher_background.xml`, `ic_launcher_monochrome.xml`) plus legacy fallback mipmaps and in-app logo from `assets/prachir.png`.
+- **Pre-Blockable Popular Games & Reels Catalog (with Exact Icons):**
+  - Added a curated catalog (`PopularAppCatalog`) in the **Apps** screen with dedicated **Games** and **Reels** filter pills, displaying popular titles even when not installed so users can pre-block them before installing from Play Store without blocking the entire store.
+  - Bundled 39 exact Play Store WebP icons (`ic_catalog_*.webp`) for popular games (PUBG MOBILE, BGMI, PUBG KR, Free Fire, Free Fire MAX, Mobile Legends, Call of Duty: Mobile, Roblox, Brawl Stars, Clash of Clans, Clash Royale, eFootball, EA SPORTS FC Mobile, Dream League Soccer, Genshin Impact, Minecraft, Among Us, Subway Surfers, Candy Crush Saga, 8 Ball Pool, Carrom Pool, Ludo King, Stumble Guys, Honor of Kings) and short-form/Reels apps (TikTok, TikTok Lite, Likee, Likee Lite, SnackVideo, Kwai, Snapchat, Moj, ShareChat, Josh, Chingari, rednote, VK Clips, Instagram, Facebook, YouTube).
+  - Pre-blocked packages persist across restarts and backups, auto-sync to Device Owner suspension on install (`ACTION_PACKAGE_ADDED`), and show readable app names on blocked popups.
+- **Stability & False "Settings App" Block Fixes:**
+  - Removed `PermissionController` (`com.android.permissioncontroller`, `com.google.android.permissioncontroller`), `storagemanager`, and `managedprovisioning` from generic Settings-lock matching so runtime permission dialogs in games and video players no longer trigger `"Settings Locked"` kicks.
+  - Tightened `OemPackageResolver`, `TamperKickDispatcher`, `AccessibilityService`, and C++ `blocker_engine.cpp` to stop matching generic substrings (`"settings"`, `"freezer"`, `"lool"`, `"scorpio"`) and restrict `MATCH_ALL` Settings discovery to system apps only.
+  - Prevented transient OEM **Game Turbo / Game Assistant / Video Toolbox** overlay events (`miui.securitycenter`, `coloros.safecenter`, `oplus.safecenter`, `vivo.safecenter`, `iqoo.secure`, `transsion.phonemaster`) from kicking users out of foreground games or video streaming apps.
+  - Stopped `appBlockWatchdog` and `appLimitWatchdog` from re-posting while the screen is off, eliminated duplicate screen-on watchdog chains, fixed stale `lastSettingsWindowClass` clearing order, replaced the shared unsynchronized `reusableCharBuffer` (`4096`) with a thread-safe `ThreadLocal<CharArray>(MAX_SCAN_CHARS)`, and fixed a thread leak in `BlockerStore.syncBinaryBlocklist`.
+- **Keyword Accuracy (`cam`, `facial`, `nudealy`) & Performance:**
+  - Retired bare standalone `"cam"` and `"facial"` triggers (fixing false positives on *"Open Cam"*, *"Facial unlock"*, *"Facial cleanser"*, etc.) while keeping explicit adult compounds active (`"sex cam"`, `"porn cam"`, `"camgirl"`, `"cum facial"`, `"facial abuse"`, `"sendnudes"`).
+  - Added `"nude"` and other ambiguous short roots to `SUBSTRING_AMBIGUOUS_TOKENS` and enforced the same guard in host slug matching so benign names/words like `"nudealy"`, `"denude"`, `"nudealy.com"`, and `"facialcare.example"` are allowed while genuine adult terms stay blocked.
+  - Added clean-screen content signature caching in `scanScreen`, cached compiled safe-compound regexes, and switched app/catalog icon loading to lazy on-demand `Dispatchers.IO` decoding with LRU caching (`AppIconCache`).
+- **Additional Fixes Included in v1.0.8.0:**
+  - Scoped anti-tamper protections strictly to `com.prachir` so the legacy `Blocker` app and other unrelated apps can be inspected and uninstalled cleanly.
+  - Synced the blocked popup card (`BlockedFullPageOverlay`) directly with Prachir's in-app Light / Dark Luna Clay theme preference.
+  - Added a strict Facebook Story Composer & Music Picker exemption (`FacebookReelsDetector`) so previewing music while creating a Story no longer triggers Reels blocking.
 
 ---
 

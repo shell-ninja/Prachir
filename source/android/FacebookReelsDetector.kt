@@ -238,6 +238,180 @@ object FacebookReelsDetector {
     }
 
     // -------------------------------------------------------------------------
+    // 1b. Story Composer & Story Music Picker Whitelist (Anti-Bypass Protected)
+    // -------------------------------------------------------------------------
+    data class StoryComposerSnapshot(
+        val classNamesLower: List<String> = emptyList(),
+        val textsAndDescsLower: List<String> = emptyList(),
+        val viewIdsLower: List<String> = emptyList(),
+        val hasSeekBarOrTrimmer: Boolean = false
+    )
+
+    fun isStoryComposerOrMusicPickerPure(snap: StoryComposerSnapshot): Boolean {
+        val classes = snap.classNamesLower
+        val texts = snap.textsAndDescsLower
+        val ids = snap.viewIdsLower
+
+        // Anti-bypass guard: NEVER exempt public Reels or Watch/Fullscreen video viewers,
+        // even if a Reel Share sheet shows "Share to story" or "Original audio".
+        val hasViewerClass = classes.any { cls ->
+            "fbreelsviewer" in cls ||
+                "inspirationreelviewer" in cls ||
+                "fbshortsviewer" in cls ||
+                "clipsviewer" in cls ||
+                "tahoe" in cls ||
+                "fullscreenvideo" in cls ||
+                "videoplayer" in cls ||
+                "reelviewer" in cls ||
+                "reelsviewer" in cls
+        }
+        val hasViewerId = ids.any { id ->
+            "reels_viewer" in id ||
+                "fb_shorts_viewer" in id ||
+                "reels_ufi" in id ||
+                "fb_shorts_ufi" in id ||
+                "warion_root" in id ||
+                "video_fullscreen_player" in id ||
+                "unified_video_viewer" in id ||
+                "reels_audio_pill" in id ||
+                "watch_and_go_reels" in id
+        }
+        val hasViewerControls = texts.any { t ->
+            "remix this reel" in t ||
+                "see more reels" in t ||
+                "sponsored • reels" in t ||
+                "add a comment" in t
+        }
+        if (hasViewerClass || hasViewerId || hasViewerControls) {
+            return false
+        }
+
+        val hasComposerOrMusicClass = classes.any { cls ->
+            "inspirationcameraactivity" in cls ||
+                "musicpicker" in cls ||
+                "audiopicker" in cls ||
+                "storycomposer" in cls ||
+                ("inspiration" in cls && "reelviewer" !in cls && "reelsviewer" !in cls)
+        }
+
+        val hasMusicPickerId = ids.any { id ->
+            "music_picker" in id ||
+                "audio_picker" in id ||
+                "music_search" in id ||
+                "audio_browser" in id ||
+                "sound_picker" in id ||
+                "music_trimmer" in id ||
+                "audio_trimmer" in id ||
+                "lyrics_picker" in id ||
+                "inspiration_music" in id
+        }
+
+        val hasSearchOrChooseMusic = texts.any { t ->
+            "search music" in t ||
+                "choose music" in t ||
+                "select music" in t ||
+                "browse music" in t ||
+                "audio trimmer" in t ||
+                "trim audio" in t ||
+                "sound effects" in t
+        }
+        val hasForYouAndSaved = texts.any { it == "for you" || it.startsWith("for you,") } &&
+            texts.any { it == "saved" || it.startsWith("saved,") || it == "saved music" }
+        val hasMusicHeader = texts.any { it == "music" || it == "audio" || it == "sounds" }
+        val hasLyricsOrDone = texts.any { it == "lyrics" || it.startsWith("lyrics") || it == "done" }
+
+        val isMusicPickerUi = hasMusicPickerId ||
+            hasSearchOrChooseMusic ||
+            (hasMusicHeader && hasForYouAndSaved) ||
+            ((hasMusicHeader || hasLyricsOrDone) && snap.hasSeekBarOrTrimmer) ||
+            (hasComposerOrMusicClass && (hasMusicHeader || hasLyricsOrDone || snap.hasSeekBarOrTrimmer))
+
+        if (isMusicPickerUi) {
+            return true
+        }
+
+        val hasStoryCreatorHeader = texts.any { t ->
+            t == "create story" ||
+                t.startsWith("create story") ||
+                t == "your story" ||
+                t == "share to story" ||
+                "add to story" in t
+        }
+        var storyToolCount = 0
+        for (tool in listOf("stickers", "sticker", "text", "draw", "effects", "music", "boomerang", "layout")) {
+            if (texts.any { it == tool || it.startsWith("$tool,") || it.startsWith("$tool ") }) {
+                storyToolCount++
+            }
+        }
+        val isStoryEditorUi = (hasComposerOrMusicClass && (hasStoryCreatorHeader || storyToolCount >= 2)) ||
+            (hasStoryCreatorHeader && storyToolCount >= 2)
+
+        return isStoryEditorUi
+    }
+
+    fun isFacebookStoryComposerOrMusicPicker(
+        root: AccessibilityNodeInfo?,
+        ev: AccessibilityEvent?
+    ): Boolean {
+        val classes = ArrayList<String>(4)
+        ev?.className?.toString()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }?.let(classes::add)
+        root?.className?.toString()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }?.let(classes::add)
+
+        val texts = ArrayList<String>(160)
+        val ids = ArrayList<String>(160)
+        var hasSeekBarOrTrimmer = false
+
+        ev?.text?.forEach { cs ->
+            val l = cs?.toString()?.trim()?.lowercase(Locale.ROOT).orEmpty()
+            if (l.isNotEmpty()) texts.add(l)
+        }
+        ev?.contentDescription?.toString()?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }?.let(texts::add)
+
+        if (root != null) {
+            var scanned = 0
+            fun scan(node: AccessibilityNodeInfo?, depth: Int) {
+                if (node == null || depth > 22 || scanned >= 150) return
+                if (!node.isVisibleToUser) return
+                scanned++
+
+                val cls = node.className?.toString().orEmpty().lowercase(Locale.ROOT)
+                if (cls.isNotEmpty() && ("seekbar" in cls || "trimmer" in cls || "waveform" in cls)) {
+                    hasSeekBarOrTrimmer = true
+                }
+                val id = node.viewIdResourceName?.toString().orEmpty().lowercase(Locale.ROOT)
+                if (id.isNotEmpty()) {
+                    ids.add(id)
+                    if ("trimmer" in id || "waveform" in id || "scrubber" in id || "seekbar" in id) {
+                        hasSeekBarOrTrimmer = true
+                    }
+                }
+                val t = node.text?.toString()?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                if (t.isNotEmpty()) texts.add(t)
+                val cd = node.contentDescription?.toString()?.trim()?.lowercase(Locale.ROOT).orEmpty()
+                if (cd.isNotEmpty()) texts.add(cd)
+
+                val count = node.childCount
+                for (i in count - 1 downTo 0) {
+                    if (scanned >= 150) break
+                    val child = node.getChild(i) ?: continue
+                    scan(child, depth + 1)
+                    child.safeRecycle()
+                }
+            }
+            scan(root, 0)
+        }
+
+        return isStoryComposerOrMusicPickerPure(
+            StoryComposerSnapshot(
+                classNamesLower = classes,
+                textsAndDescsLower = texts,
+                viewIdsLower = ids,
+                hasSeekBarOrTrimmer = hasSeekBarOrTrimmer
+            )
+        )
+    }
+
+    // -------------------------------------------------------------------------
     // 2. Smart Prefix/Token Action Helpers (Handles "Like, 15K", "Comment, 420")
     // -------------------------------------------------------------------------
     fun isLikeAction(lower: String): Boolean {
@@ -290,10 +464,12 @@ object FacebookReelsDetector {
             return FacebookVerdict(FacebookBlockAction.NONE, "Disabled")
         }
 
-        // Line-1 Whitelist: Stories
-        if (isFacebookStoryViewerOrStoryClick(root, ev, screenWidth, screenHeight)) {
+        // Line-1 Whitelist: Stories Viewer, Story Composer & Story Music Picker
+        if (isFacebookStoryViewerOrStoryClick(root, ev, screenWidth, screenHeight) ||
+            isFacebookStoryComposerOrMusicPicker(root, ev)
+        ) {
             pendingFacebookPlayerCheckUntilMs = 0L
-            return FacebookVerdict(FacebookBlockAction.NONE, "Story Whitelist")
+            return FacebookVerdict(FacebookBlockAction.NONE, "Story / Music Picker Whitelist")
         }
 
         // TRIGGER D: Explicit User Click Interception (TYPE_VIEW_CLICKED)
@@ -541,32 +717,45 @@ object FacebookReelsDetector {
             return FacebookVerdict(FacebookBlockAction.EXIT_BACK, "Facebook Dedicated Video Player Activity")
         }
 
-        var hasActivePlaybackControls = false
+        var hasExplicitVideoControl = false
+        var hasGenericPause = false
         var isPauseControl = false
+        var hasVideoViewerContext = false
 
         for (item in collected) {
-            if (item.lower.contains("pause video") || item.lower == "pause" ||
-                item.lower == "pause, button" || item.lower.startsWith("pause,") ||
-                item.lower.contains("ভিডিও থামান")) {
-                hasActivePlaybackControls = true
+            if (item.lower.contains("pause video") || item.lower.contains("ভিডিও থামান")) {
+                hasExplicitVideoControl = true
                 isPauseControl = true
                 break
+            }
+            if (item.lower == "pause" || item.lower == "pause, button" || item.lower.startsWith("pause,")) {
+                hasGenericPause = true
+                isPauseControl = true
             }
             if (item.lower.contains("rewind 10") || item.lower.contains("forward 10") ||
                 item.lower.contains("exit fullscreen") || item.lower.contains("exit full screen") ||
                 item.lower.contains("playback speed") || item.lower.contains("video settings") ||
                 item.lower.contains("watch more videos") || item.lower.contains("suggested videos") ||
                 item.lower.contains("up next")) {
-                hasActivePlaybackControls = true
+                hasExplicitVideoControl = true
                 break
             }
             if (item.id.contains("reels_viewer") || item.id.contains("fbreelsviewer") ||
                 item.id.contains("fullscreen_video") || item.id.contains("video_fullscreen_player") ||
-                item.id.contains("unified_video_viewer")) {
-                hasActivePlaybackControls = true
+                item.id.contains("unified_video_viewer") || item.id.contains("warion_")) {
+                hasExplicitVideoControl = true
                 break
             }
+            if (DURATION_TIMESTAMP_REGEX.matches(item.lower) ||
+                item.id.contains("video_player") ||
+                item.lower.contains("watch") ||
+                item.lower.contains("reel")) {
+                hasVideoViewerContext = true
+            }
         }
+
+        val hasActivePlaybackControls = hasExplicitVideoControl ||
+            (hasGenericPause && (isOnHomeTabFeed || hasVideoViewerContext))
 
         if (hasActivePlaybackControls) {
             if (isOnHomeTabFeed && isPauseControl) {
@@ -598,9 +787,15 @@ object FacebookReelsDetector {
             return FacebookVerdict(FacebookBlockAction.NONE, "Not a click")
         }
 
-        if (isFacebookStoryClick(ev)) {
+        val clickCls = ev.className?.toString().orEmpty().lowercase(Locale.ROOT)
+        if (isFacebookStoryClick(ev) ||
+            "inspirationcameraactivity" in clickCls ||
+            "musicpicker" in clickCls ||
+            "audiopicker" in clickCls ||
+            "storycomposer" in clickCls
+        ) {
             pendingFacebookPlayerCheckUntilMs = 0L
-            return FacebookVerdict(FacebookBlockAction.NONE, "Story click")
+            return FacebookVerdict(FacebookBlockAction.NONE, "Story / Music Picker click")
         }
 
         fun isExplicitReelOrVideoTarget(s: String): Boolean {

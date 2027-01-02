@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.net.Uri
@@ -118,13 +119,29 @@ object OemPackageResolver {
         "com.transsion.powercenter",
         "com.transsion.batterylab",
         "com.transsion.applock",
-        "com.scorpio.securitycom",
-        // Permission controllers & provisioners
-        "com.android.permissioncontroller",
-        "com.google.android.permissioncontroller",
-        "com.android.storagemanager",
-        "com.android.managedprovisioning"
+        "com.scorpio.securitycom"
     )
+
+    /**
+     * OEM security-center hosts that embed floating Game Turbo, Game Assistant,
+     * Game Mode, or Video Toolbox overlays while the user plays games or watches videos.
+     */
+    internal val OEM_SECURITY_CENTER_OVERLAY_HOSTS: Set<String> = setOf(
+        "com.miui.securitycenter",
+        "com.coloros.safecenter",
+        "com.oplus.safecenter",
+        "com.vivo.safecenter",
+        "com.iqoo.secure",
+        "com.transsion.phonemaster",
+        "com.transsion.phonemanager",
+        "com.huawei.systemmanager",
+        "com.hihonor.systemmanager"
+    )
+
+    fun isOemSecurityOverlayHostPure(rawPkg: String?): Boolean {
+        val lower = rawPkg?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        return lower in OEM_SECURITY_CENTER_OVERLAY_HOSTS
+    }
 
     internal val CORE_EMERGENCY_CALL_PACKAGES: Set<String> = setOf(
         "com.android.emergency",
@@ -218,7 +235,12 @@ object OemPackageResolver {
         refreshDialerPackages(context)
     }
 
-    private fun queryIntentPackages(pm: PackageManager, intent: Intent, flags: Int): List<String> {
+    private fun queryIntentPackages(
+        pm: PackageManager,
+        intent: Intent,
+        flags: Int,
+        systemOnly: Boolean = false
+    ): List<String> {
         val list = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(flags.toLong()))
@@ -227,8 +249,15 @@ object OemPackageResolver {
                 pm.queryIntentActivities(intent, flags)
             }
         }.getOrDefault(emptyList())
-        return list.mapNotNull { it.activityInfo?.packageName?.trim()?.lowercase(Locale.ROOT) }
-            .filter { it.isNotEmpty() }
+        return list.mapNotNull { ri ->
+            val ai = ri.activityInfo ?: return@mapNotNull null
+            if (systemOnly) {
+                val appFlags = ai.applicationInfo?.flags ?: 0
+                val isSys = (appFlags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
+                if (!isSys) return@mapNotNull null
+            }
+            ai.packageName?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+        }
     }
 
     private fun resolveDefaultActivityPackage(pm: PackageManager, intent: Intent): String? {
@@ -338,8 +367,8 @@ object OemPackageResolver {
         )
         val discovered = buildSet {
             for (intent in actions) {
-                addAll(queryIntentPackages(pm, intent, PackageManager.MATCH_DEFAULT_ONLY))
-                addAll(queryIntentPackages(pm, intent, PackageManager.MATCH_ALL))
+                addAll(queryIntentPackages(pm, intent, PackageManager.MATCH_DEFAULT_ONLY, systemOnly = true))
+                addAll(queryIntentPackages(pm, intent, PackageManager.MATCH_ALL, systemOnly = true))
             }
         }
         val filtered = discovered.filterTo(LinkedHashSet()) { pkg ->
@@ -365,6 +394,36 @@ object OemPackageResolver {
         return if (refreshed.isNotEmpty()) refreshed else cached
     }
 
+    private val OEM_SETTINGS_NAMESPACES = listOf(
+        "com.android.",
+        "com.google.android.",
+        "com.samsung.",
+        "com.sec.",
+        "com.miui.",
+        "com.xiaomi.",
+        "com.coloros.",
+        "com.oplus.",
+        "com.oppo.",
+        "com.realme.",
+        "com.oneplus.",
+        "com.vivo.",
+        "com.iqoo.",
+        "com.huawei.",
+        "com.hihonor.",
+        "com.transsion.",
+        "com.tecno.",
+        "com.infinix.",
+        "com.itel.",
+        "com.motorola.",
+        "com.nothing.",
+        "com.sony.",
+        "com.asus.",
+        "com.lge.",
+        "com.lenovo.",
+        "com.zte.",
+        "com.meizu."
+    )
+
     fun isSettingsPackagePure(
         rawPkg: String?,
         dynamicSettingsLower: Set<String> = emptySet(),
@@ -375,17 +434,24 @@ object OemPackageResolver {
         val ownLower = ownPackage.trim().lowercase(Locale.ROOT).ifEmpty { "com.prachir" }
         if (lower == ownLower || lower == "android" || lower == "com.android.systemui") return false
         if (isLauncherPackagePure(lower)) return false
-        if (lower.contains("installer") || lower.contains("xhide") || lower.contains("freezer")) return false
+        if (lower.contains("installer") ||
+            lower.contains("xhide") ||
+            lower.contains("freezer") ||
+            lower.contains("permissioncontroller") ||
+            lower.contains("permissionmanager") && lower !in FALLBACK_SETTINGS_PACKAGES
+        ) {
+            return false
+        }
         if (lower in dynamicSettingsLower || lower in FALLBACK_SETTINGS_PACKAGES) return true
-        return lower.contains("settings") ||
-            lower.contains("securitycenter") ||
-            lower.contains("safecenter") ||
-            lower.contains("phonemaster") ||
-            lower.contains("phonemanager") ||
-            lower.contains("ossettingsext") ||
-            lower.contains("scorpio") ||
-            lower.contains("securitycom") ||
-            lower.contains("permissioncontroller")
+        val isOemNs = OEM_SETTINGS_NAMESPACES.any { lower.startsWith(it) }
+        if (!isOemNs) return false
+        return lower.endsWith(".settings") ||
+            lower.contains(".settings.") ||
+            lower.endsWith(".securitycenter") ||
+            lower.endsWith(".safecenter") ||
+            lower.endsWith(".phonemaster") ||
+            lower.endsWith(".phonemanager") ||
+            lower.endsWith(".ossettingsext")
     }
 
     fun isSettingsPackage(context: Context, rawPkg: String?): Boolean {

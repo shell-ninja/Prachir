@@ -125,8 +125,17 @@ object TamperKickDispatcher {
             isInstallOrUpdateDialog = isRootInstallOrUpdateDialog
         )
 
+        // Do NOT let OEM Game Turbo / Game Assistant / Video Toolbox overlay events
+        // inside a security-center package kick the user out of an active game or streaming app.
+        val suppressOverlayFalsePositive = evMatches && !rootMatches &&
+            rootClean.isNotEmpty() &&
+            OemPackageResolver.isOemSecurityOverlayHostPure(evClean) &&
+            rootClean.lowercase(Locale.ROOT) !in setOf("android", "com.android.systemui") &&
+            !isLauncherPackageLower(rootClean.lowercase(Locale.ROOT), extraLaunchersLower) &&
+            !isImePackageLower(rootClean.lowercase(Locale.ROOT), imePackagesLower)
+
         val matchedPkg = when {
-            evMatches -> evClean
+            evMatches && !suppressOverlayFalsePositive -> evClean
             rootMatches -> rootClean
             else -> return noOp
         }
@@ -229,8 +238,7 @@ object TamperKickDispatcher {
         if (isInstallOrUpdateDialog && !ScopedTamperGuard.isVerifiedSettingsPackage(pkgLower)) return false
 
         return TamperGuardPolicy.isSettingsPackage(pkgLower, discoveredSettingsPkgsLower) ||
-            OemPackageResolver.isSettingsPackagePure(pkgLower, discoveredSettingsPkgsLower, ownPackage) ||
-            pkgLower.contains("settings")
+            OemPackageResolver.isSettingsPackagePure(pkgLower, discoveredSettingsPkgsLower, ownPackage)
     }
 
     /**

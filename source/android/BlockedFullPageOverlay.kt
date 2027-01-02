@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.animation.ValueAnimator
 import android.app.KeyguardManager
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -44,7 +45,7 @@ object BlockedFullPageOverlay {
     const val POPUP_DURATION_MS: Long = 5_000L
     const val STRICT_DURATION_MS: Long = POPUP_DURATION_MS
     private const val COUNTDOWN_TICK_MS: Long = 33L
-    const val BACKDROP_SCRIM_COLOR: Int = ClayAndroidDrawable.FULL_PAGE_DIM_SCRIM // 0xD906060C (~85% dark dim)
+    const val BACKDROP_SCRIM_COLOR: Int = ClayAndroidDrawable.FULL_PAGE_DIM_SCRIM // 0x99010E22 (Dark Luna dim scrim)
 
     /**
      * Pure-JVM testable policy and single-instance timer state machine.
@@ -207,6 +208,7 @@ object BlockedFullPageOverlay {
     private var subtitleTv: TextView? = null
     private var reasonEnTv: TextView? = null
     private var reasonBnTv: TextView? = null
+    private var progressTrack: FrameLayout? = null
     private var progressFill: View? = null
     private var footerLabelTv: TextView? = null
 
@@ -394,6 +396,7 @@ object BlockedFullPageOverlay {
             subtitleTv = null
             reasonEnTv = null
             reasonBnTv = null
+            progressTrack = null
             progressFill = null
             footerLabelTv = null
             rootParams = null
@@ -405,6 +408,20 @@ object BlockedFullPageOverlay {
         } else {
             mainHandler.post(cleanAction)
         }
+    }
+
+    internal fun resolveIsDarkTheme(context: Context): Boolean {
+        if (!DirectBootState.isUserUnlocked(context)) {
+            return true
+        }
+        return runCatching {
+            when (BlockerStore.appThemeMode(context)) {
+                BlockerStore.THEME_DARK -> true
+                BlockerStore.THEME_LIGHT -> false
+                else -> (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                    Configuration.UI_MODE_NIGHT_YES
+            }
+        }.getOrDefault(true)
     }
 
     private fun attachOnMain(): Boolean {
@@ -470,25 +487,69 @@ object BlockedFullPageOverlay {
         val density = service.resources.displayMetrics.density
         val isWarning = runtimeController.currentIsWarningAccent
         val isLock = runtimeController.currentIsLockIcon
+        val isDark = resolveIsDarkTheme(service)
 
+        val scrimColor = if (isDark) {
+            ClayAndroidDrawable.FULL_PAGE_DIM_SCRIM
+        } else {
+            ClayAndroidDrawable.LIGHT_FULL_PAGE_DIM_SCRIM
+        }
+        val iconTint = if (isDark) 0xFFA7EBF2.toInt() else 0xFF1B5478.toInt()
+        val iconShadowColor = if (isDark) 0x4D010E22 else 0x1F011C40
+        val primaryTextColor = if (isDark) 0xFFF0F9FC.toInt() else 0xFF011C40.toInt()
+        val secondaryTextColor = if (isDark) 0xFFC4DEE8.toInt() else 0xFF244B61.toInt()
+        val mutedTextColor = if (isDark) 0xFF8DB8CC.toInt() else 0xFF3F6A7E.toInt()
+        val fillColors = if (isDark) {
+            intArrayOf(0xFF54ACBF.toInt(), 0xFFA7EBF2.toInt())
+        } else {
+            intArrayOf(0xFF1B5478.toInt(), 0xFF26658C.toInt())
+        }
+
+        rootContainer?.setBackgroundColor(scrimColor)
         cardLayout?.background = ClayAndroidDrawable.createClayCardDrawable(
-            cornerRadiusPx = 28f * density,
+            cornerRadiusPx = 22f * density,
             density = density,
-            isWarningAccent = isWarning
+            isWarningAccent = isWarning,
+            isDark = isDark
         )
         badgeContainer?.background = ClayAndroidDrawable.createClayBadgeDrawable(
             cornerRadiusPx = 16f * density,
             density = density,
-            isWarningAccent = isWarning
+            isWarningAccent = isWarning,
+            isDark = isDark
         )
         badgeIconShadow?.apply {
             setImageResource(if (isLock) R.drawable.ic_lock_cyber else R.drawable.ic_shield_cyber)
-            setColorFilter(0x4D06050B)
+            setColorFilter(iconShadowColor)
         }
         badgeIcon?.apply {
             setImageResource(if (isLock) R.drawable.ic_lock_cyber else R.drawable.ic_shield_cyber)
-            setColorFilter(if (isWarning) 0xFFFF708D.toInt() else 0xFFC4B5FD.toInt())
+            setColorFilter(iconTint)
         }
+        subheadingTv?.setTextColor(mutedTextColor)
+        headingTv?.setTextColor(primaryTextColor)
+        countdownPillTv?.apply {
+            setTextColor(primaryTextColor)
+            background = ClayAndroidDrawable.createRecessedTrackDrawable(
+                cornerRadiusPx = 12f * density,
+                density = density,
+                isDark = isDark
+            )
+        }
+        subtitleBox?.background = ClayAndroidDrawable.createRecessedTrackDrawable(
+            cornerRadiusPx = 16f * density,
+            density = density,
+            isDark = isDark
+        )
+        subtitleTv?.setTextColor(primaryTextColor)
+        reasonEnTv?.setTextColor(secondaryTextColor)
+        reasonBnTv?.setTextColor(mutedTextColor)
+        footerLabelTv?.setTextColor(mutedTextColor)
+        progressTrack?.background = ClayAndroidDrawable.createRecessedTrackDrawable(
+            cornerRadiusPx = 4f * density,
+            density = density,
+            isDark = isDark
+        )
 
         val subhead = runtimeController.currentSubheading
         if (subhead.isNotBlank()) {
@@ -517,11 +578,6 @@ object BlockedFullPageOverlay {
             reasonBnTv?.visibility = View.GONE
         }
 
-        val fillColors = if (isWarning) {
-            intArrayOf(0xFFFF6E89.toInt(), 0xFFEC3D60.toInt())
-        } else {
-            intArrayOf(0xFF8E6AFF.toInt(), 0xFF6237E0.toInt())
-        }
         progressFill?.background = GradientDrawable(
             GradientDrawable.Orientation.LEFT_RIGHT,
             fillColors
@@ -571,8 +627,9 @@ object BlockedFullPageOverlay {
         val density = dm.density
         fun dp(v: Int): Int = (v * density).toInt()
 
+        val isDark = resolveIsDarkTheme(context)
         val root = FrameLayout(context).apply {
-            setBackgroundColor(BACKDROP_SCRIM_COLOR)
+            setBackgroundColor(if (isDark) BACKDROP_SCRIM_COLOR else ClayAndroidDrawable.LIGHT_FULL_PAGE_DIM_SCRIM)
             isClickable = true
             isFocusable = false
             isFocusableInTouchMode = false
@@ -584,9 +641,10 @@ object BlockedFullPageOverlay {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(22), dp(22), dp(24))
             background = ClayAndroidDrawable.createClayCardDrawable(
-                cornerRadiusPx = dp(28).toFloat(),
+                cornerRadiusPx = dp(22).toFloat(),
                 density = density,
-                isWarningAccent = true
+                isWarningAccent = true,
+                isDark = isDark
             )
             elevation = dp(16).toFloat()
             isClickable = true
@@ -600,7 +658,7 @@ object BlockedFullPageOverlay {
 
         val badgeShadowIv = ImageView(context).apply {
             setImageResource(R.drawable.ic_shield_cyber)
-            setColorFilter(0x4D06050B)
+            setColorFilter(if (isDark) 0x4D010E22 else 0x1F011C40)
             layoutParams = FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER).apply {
                 topMargin = dp(2)
                 marginStart = dp(1)
@@ -609,7 +667,7 @@ object BlockedFullPageOverlay {
 
         val badgeIv = ImageView(context).apply {
             setImageResource(R.drawable.ic_shield_cyber)
-            setColorFilter(0xFFFF708D.toInt())
+            setColorFilter(if (isDark) 0xFFA7EBF2.toInt() else 0xFF1B5478.toInt())
             layoutParams = FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER)
         }.also { badgeIcon = it }
 
@@ -617,7 +675,8 @@ object BlockedFullPageOverlay {
             background = ClayAndroidDrawable.createClayBadgeDrawable(
                 cornerRadiusPx = dp(16).toFloat(),
                 density = density,
-                isWarningAccent = true
+                isWarningAccent = true,
+                isDark = isDark
             )
             elevation = dp(8).toFloat()
             addView(badgeShadowIv)
@@ -629,7 +688,7 @@ object BlockedFullPageOverlay {
         }
         val subheadTv = TextView(context).apply {
             text = ""
-            setTextColor(0xFFA78BFA.toInt())
+            setTextColor(if (isDark) 0xFF8DB8CC.toInt() else 0xFF3F6A7E.toInt())
             textSize = 11f
             typeface = Typeface.DEFAULT_BOLD
             letterSpacing = 0.08f
@@ -638,7 +697,7 @@ object BlockedFullPageOverlay {
 
         val titleTv = TextView(context).apply {
             text = "Access Blocked"
-            setTextColor(0xFFF5F3FF.toInt())
+            setTextColor(if (isDark) 0xFFF0F9FC.toInt() else 0xFF011C40.toInt())
             textSize = 19.5f
             typeface = Typeface.DEFAULT_BOLD
             maxLines = 2
@@ -649,14 +708,15 @@ object BlockedFullPageOverlay {
 
         val countPill = TextView(context).apply {
             text = "5s"
-            setTextColor(0xFFF5F3FF.toInt())
+            setTextColor(if (isDark) 0xFFF0F9FC.toInt() else 0xFF011C40.toInt())
             textSize = 13f
             typeface = Typeface.MONOSPACE
             gravity = Gravity.CENTER
             setPadding(dp(11), dp(6), dp(11), dp(6))
             background = ClayAndroidDrawable.createRecessedTrackDrawable(
                 cornerRadiusPx = dp(12).toFloat(),
-                density = density
+                density = density,
+                isDark = isDark
             )
         }.also { countdownPillTv = it }
 
@@ -670,19 +730,20 @@ object BlockedFullPageOverlay {
             setPadding(dp(16), dp(14), dp(16), dp(14))
             background = ClayAndroidDrawable.createRecessedTrackDrawable(
                 cornerRadiusPx = dp(16).toFloat(),
-                density = density
+                density = density,
+                isDark = isDark
             )
         }.also { subtitleBox = it }
 
         val bodyText = TextView(context).apply {
             text = ""
-            setTextColor(0xFFE7DEFF.toInt())
+            setTextColor(if (isDark) 0xFFF0F9FC.toInt() else 0xFF011C40.toInt())
             textSize = 14f
             setLineSpacing(dp(3).toFloat(), 1.12f)
         }.also { subtitleTv = it }
 
         val rEnTv = TextView(context).apply {
-            setTextColor(0xFFC4B5FD.toInt())
+            setTextColor(if (isDark) 0xFFC4DEE8.toInt() else 0xFF244B61.toInt())
             textSize = 12.5f
             typeface = Typeface.DEFAULT_BOLD
             setPadding(0, dp(8), 0, 0)
@@ -690,7 +751,7 @@ object BlockedFullPageOverlay {
         }.also { reasonEnTv = it }
 
         val rBnTv = TextView(context).apply {
-            setTextColor(0xFFB4ABD4.toInt())
+            setTextColor(if (isDark) 0xFF8DB8CC.toInt() else 0xFF3F6A7E.toInt())
             textSize = 12f
             setPadding(0, dp(3), 0, 0)
             visibility = View.GONE
@@ -704,14 +765,15 @@ object BlockedFullPageOverlay {
         val trackWrap = FrameLayout(context).apply {
             background = ClayAndroidDrawable.createRecessedTrackDrawable(
                 cornerRadiusPx = dp(4).toFloat(),
-                density = density
+                density = density,
+                isDark = isDark
             )
-        }
+        }.also { progressTrack = it }
         val fillView = View(context).apply {
             pivotX = 0f
             background = GradientDrawable(
                 GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(0xFF9F77FF.toInt(), 0xFF8B5CF6.toInt())
+                if (isDark) intArrayOf(0xFF54ACBF.toInt(), 0xFFA7EBF2.toInt()) else intArrayOf(0xFF1B5478.toInt(), 0xFF26658C.toInt())
             ).apply {
                 cornerRadius = dp(3).toFloat()
             }
@@ -720,7 +782,7 @@ object BlockedFullPageOverlay {
 
         val footerTv = TextView(context).apply {
             text = "Auto-closing in 5s"
-            setTextColor(0xFFB4ABD4.toInt())
+            setTextColor(if (isDark) 0xFF8DB8CC.toInt() else 0xFF3F6A7E.toInt())
             textSize = 11.5f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
